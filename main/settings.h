@@ -1,0 +1,35 @@
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stddef.h>
+#include "esp_err.h"
+
+#define SETTINGS_VERSION 1
+
+typedef struct {
+    uint16_t version;
+    int8_t   min_rssi;          /* ignore APs weaker than this (dBm) */
+    int8_t   roam_rssi;         /* a higher-priority AP must be at least this strong to switch */
+    uint16_t roam_interval_s;   /* background scan period while on a lower-priority network */
+    uint8_t  inet_check;        /* 1 = ping inet_target to verify real internet */
+    uint16_t inet_interval_s;
+    uint8_t  inet_fail_max;     /* consecutive failed checks before "no internet" */
+    uint16_t noinet_penalty_s;  /* how long a no-internet network is skipped */
+    char     inet_target[16];   /* IPv4 literal */
+    char     car_ip[16];        /* ESP address on the car side; also the car's gateway */
+    char     car_mask[16];
+    char     dns[16];           /* DNS server handed to the car */
+    uint8_t  test_ap;           /* classic-ESP32 bench mode: SoftAP stands in for the car */
+    char     test_ap_ssid[33];
+    char     test_ap_pass[65];
+} settings_t;
+
+extern settings_t g_cfg;
+
+void settings_load(void);
+esp_err_t settings_save(void);
+esp_err_t settings_reset(void);
+/* Returns true on success; *reboot set if the change only applies after reboot. */
+bool settings_set(const char *key, const char *val, bool *reboot, char *err, size_t errlen);
+void settings_print_json(FILE *f);

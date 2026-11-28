@@ -1,0 +1,163 @@
+#include <string.h>
+#include <stdlib.h>
+#include "settings.h"
+#include "util.h"
+#include "nvs.h"
+#include "esp_netif.h"
+#include "esp_log.h"
+#include "sdkconfig.h"
+
+static const char *TAG = "settings";
+static const char *NS = "iris";
+
+settings_t g_cfg;
+
+static void defaults(settings_t *c)
+{
+    memset(c, 0, sizeof(*c));
+    c->version = SETTINGS_VERSION;
+    c->min_rssi = -85;
+    c->roam_rssi = -72;
+    c->roam_interval_s = 60;
+    c->inet_check = 1;
+    c->inet_interval_s = 20;
+    c->inet_fail_max = 3;
+    c->noinet_penalty_s = 300;
+    strcpy(c->inet_target, "1.1.1.1");
+    strcpy(c->car_ip, "10.42.0.1");
+    strcpy(c->car_mask, "255.255.255.0");
+    strcpy(c->dns, "1.1.1.1");
+#if CONFIG_IDF_TARGET_ESP32
+    c->test_ap = 1;   /* no USB device on the classic ESP32: bench via SoftAP */
+#else
+    c->test_ap = 0;
+#endif
+    strcpy(c->test_ap_ssid, "IRIS-TEST");
+    strcpy(c->test_ap_pass, "iris-test");
+}
+
+void settings_load(void)
+{
+    defaults(&g_cfg);
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;
+    settings_t tmp;
+    size_t len = sizeof(tmp);
+    if (nvs_get_blob(h, "cfg", &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
+        tmp.version == SETTINGS_VERSION) {
+        g_cfg = tmp;
+    } else {
+        ESP_LOGI(TAG, "no stored settings, using defaults");
+    }
+    nvs_close(h);
+}
+
+esp_err_t settings_save(void)
+{
+    nvs_handle_t h;
+    esp_err_t e = nvs_open(NS, NVS_READWRITE, &h);
+    if (e != ESP_OK) return e;
+    e = nvs_set_blob(h, "cfg", &g_cfg, sizeof(g_cfg));
+    if (e == ESP_OK) e = nvs_commit(h);
+    nvs_close(h);
+    return e;
+}
+
+esp_err_t settings_reset(void)
+{
+    defaults(&g_cfg);
+    return settings_save();
+}
+
+static bool parse_int(const char *v, long lo, long hi, long *out)
+{
+    char *end;
+    long x = strtol(v, &end, 10);
+    if (*v == 0 || *end != 0 || x < lo || x > hi) return false;
+    *out = x;
+    return true;
+}
+
+static bool valid_ip(const char *v)
+{
+    esp_ip4_addr_t a;
+    return strlen(v) < 16 && esp_netif_str_to_ip4(v, &a) == ESP_OK;
+}
+
+bool settings_set(const char *key, const char *val, bool *reboot, char *err, size_t errlen)
+{
+    long x;
+    *reboot = false;
+#define INTKEY(name, field, lo, hi)                                           \
+    if (strcmp(key, name) == 0) {                                             \
+        if (!parse_int(val, lo, hi, &x)) {                                    \
+            snprintf(err, errlen, "%s must be %d..%d", name, (int)(lo), (int)(hi)); \
+            return false;                                                     \
+        }                                                                     \
+        g_cfg.field = x;                                                      \
+        goto save;                                                            \
+    }
+#define IPKEY(name, field, rb)                                                \
+    if (strcmp(key, name) == 0) {                                             \
+        if (!valid_ip(val)) { snprintf(err, errlen, "bad IPv4 address"); return false; } \
+        strcpy(g_cfg.field, val);                                             \
+        *reboot = rb;                                                         \
+        goto save;                                                            \
+    }
+    INTKEY("min_rssi", min_rssi, -100, -30)
+    INTKEY("roam_rssi", roam_rssi, -100, -30)
+    INTKEY("roam_interval", roam_interval_s, 15, 3600)
+    INTKEY("inet_check", inet_check, 0, 1)
+    INTKEY("inet_interval", inet_interval_s, 5, 3600)
+    INTKEY("inet_fail_max", inet_fail_max, 1, 20)
+    INTKEY("noinet_penalty", noinet_penalty_s, 0, 3600)
+    IPKEY("inet_target", inet_target, false)
+    IPKEY("car_ip", car_ip, true)
+    IPKEY("car_mask", car_mask, true)
+    IPKEY("dns", dns, true)
+    if (strcmp(key, "test_ap") == 0) {
+        if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "test_ap must be 0 or 1"); return false; }
+        g_cfg.test_ap = x;
+        *reboot = true;
+        goto save;
+    }
+    if (strcmp(key, "test_ap_ssid") == 0) {
+        size_t n = strlen(val);
+        if (n < 1 || n > 32) { snprintf(err, errlen, "ssid must be 1..32 bytes"); return false; }
+        strcpy(g_cfg.test_ap_ssid, val);
+        *reboot = true;
+        goto save;
+    }
+    if (strcmp(key, "test_ap_pass") == 0) {
+        size_t n = strlen(val);
+        if (n != 0 && (n < 8 || n > 63)) { snprintf(err, errlen, "password must be empty or 8..63"); return false; }
+        strcpy(g_cfg.test_ap_pass, val);
+        *reboot = true;
+        goto save;
+    }
+#undef INTKEY
+#undef IPKEY
+    snprintf(err, errlen, "unknown key");
+    return false;
+save:
+    if (settings_save() != ESP_OK) {
+        snprintf(err, errlen, "nvs write failed");
+        return false;
+    }
+    return true;
+}
+
+void settings_print_json(FILE *f)
+{
+    fprintf(f, "{\"min_rssi\":%d,\"roam_rssi\":%d,\"roam_interval\":%u,\"inet_check\":%u,"
+               "\"inet_interval\":%u,\"inet_fail_max\":%u,\"noinet_penalty\":%u,",
+            g_cfg.min_rssi, g_cfg.roam_rssi, g_cfg.roam_interval_s, g_cfg.inet_check,
+            g_cfg.inet_interval_s, g_cfg.inet_fail_max, g_cfg.noinet_penalty_s);
+    fprintf(f, "\"inet_target\":"); json_str(f, g_cfg.inet_target);
+    fprintf(f, ",\"car_ip\":"); json_str(f, g_cfg.car_ip);
+    fprintf(f, ",\"car_mask\":"); json_str(f, g_cfg.car_mask);
+    fprintf(f, ",\"dns\":"); json_str(f, g_cfg.dns);
+    fprintf(f, ",\"test_ap\":%u,\"test_ap_ssid\":", g_cfg.test_ap);
+    json_str(f, g_cfg.test_ap_ssid);
+    fprintf(f, "}");
+}
