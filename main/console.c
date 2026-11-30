@@ -3,8 +3,27 @@
 #include <ctype.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
+#else
 #include "driver/uart.h"
+#endif
+#include <stdarg.h>
+#include <sys/reent.h>
+#include "freertos/semphr.h"
+#include "freertos/ringbuf.h"
+#include "esp_log.h"
+#include "lwip/sockets.h"
 #include "esp_system.h"
+#if CONFIG_SOC_USB_OTG_SUPPORTED
+#include "soc/rtc_cntl_reg.h"
+#include "tinyusb.h"
+#include "usb_asix.h"
+#endif
+
+#define CONSOLE_TCP_PORT 2323
 #include "console.h"
 #include "netlist.h"
 #include "settings.h"
@@ -115,7 +134,8 @@ static void dispatch(int argc, char **argv)
     if (!strcmp(c, "help")) {
         out_lock();
         printf("@{\"cmd\":\"help\",\"ok\":true,\"cmds\":[\"version\",\"status\",\"list\",\"scan\",\"get\","
-               "\"add\",\"del\",\"move\",\"clear\",\"connect\",\"set\",\"reboot\",\"factory\"]}\n");
+               "\"add\",\"del\",\"move\",\"clear\",\"connect\",\"set\",\"reboot\",\"factory\","
+               "\"flashmode\",\"usbstat\"]}\n");
         out_unlock();
     } else if (!strcmp(c, "version")) {
         out_lock();
@@ -196,6 +216,49 @@ static void dispatch(int argc, char **argv)
         reply_ok(c);
         vTaskDelay(pdMS_TO_TICKS(100));
         esp_restart();
+    } else if (!strcmp(c, "flashmode")) {
+        /* Reboot into the ROM download mode on the native USB port, so a PC can
+         * flash without the BOOT button even while the port is the AX88772. */
+#if CONFIG_IDF_TARGET_ESP32S3
+        reply_ok(c);
+        vTaskDelay(pdMS_TO_TICKS(200));
+        tinyusb_driver_uninstall();
+        REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+        esp_restart();
+#else
+        reply_err(c, "S3 only; use the BOOT button / esptool auto-reset");
+#endif
+    } else if (!strcmp(c, "usbstat")) {
+#if CONFIG_SOC_USB_OTG_SUPPORTED
+        asix_stats_t st;
+        asix_get_stats(&st);
+        out_lock();
+        printf("@{\"cmd\":\"usbstat\",\"ok\":true,\"ready\":%s,\"rx\":%lu,\"rx_bad\":%lu,"
+               "\"tx\":%lu,\"tx_drop\":%lu,\"ctrl_unknown\":%lu}\n",
+               asix_host_ready() ? "true" : "false", (unsigned long)st.rx_frames,
+               (unsigned long)st.rx_bad, (unsigned long)st.tx_frames, (unsigned long)st.tx_drops,
+               (unsigned long)st.ctrl_unknown);
+        out_unlock();
+#else
+        reply_err(c, "no USB device on this chip");
+#endif
+    } else if (!strcmp(c, "usbreqs")) {
+#if CONFIG_SOC_USB_OTG_SUPPORTED
+        static asix_req_t h[96];
+        uint32_t n = asix_history(h, 96);
+        out_lock();
+        printf("@{\"cmd\":\"usbreqs\",\"ok\":true,\"reqs\":[");
+        for (uint32_t i = 0; i < n; i++) {
+            printf("%s[%lu,%u,%u,%u,%u,%u,\"%02x%02x%02x%02x%02x%02x%02x%02x\"]", i ? "," : "",
+                   (unsigned long)h[i].ms, h[i].type, h[i].req, h[i].val, h[i].idx, h[i].len,
+                   h[i].data[0], h[i].data[1], h[i].data[2], h[i].data[3],
+                   h[i].data[4], h[i].data[5], h[i].data[6], h[i].data[7]);
+        }
+        printf("]}\n");
+        out_unlock();
+#else
+        reply_err(c, "no USB device on this chip");
+#endif
     } else if (!strcmp(c, "factory")) {
         netlist_clear();
         settings_reset();
@@ -207,36 +270,172 @@ static void dispatch(int argc, char **argv)
     }
 }
 
-static void console_task(void *arg)
+/* ------------------------------------------------------------------ transports
+ *
+ * Output: stdout is replaced by a FILE that fans out to
+ *   - the local console (UART0 / USB-Serial/JTAG), unless the USB port is the
+ *     AX88772 (then the local console is gone), and
+ *   - a ring buffer drained by a task into the connected TCP client.
+ * The ring buffer keeps socket calls out of whatever task logged (lwIP's own
+ * thread logs too, and a send() from there would deadlock).
+ *
+ * Input: one parser per source; commands run under one lock.
+ */
+
+typedef struct {
+    char line[LINE_MAX_LEN];
+    size_t len;
+    bool overflow;
+} linebuf_t;
+
+static SemaphoreHandle_t s_cmd_lock;
+static FILE *s_orig_out;
+static FILE *s_out;
+static bool s_local_out = true;
+static RingbufHandle_t s_net_rb;
+static volatile int s_client = -1;
+
+static void feed(linebuf_t *lb, uint8_t ch)
 {
-    static char line[LINE_MAX_LEN];
-    size_t len = 0;
-    bool overflow = false;
+    if (ch == '\r' || ch == '\n') {
+        if (lb->len == 0) return;
+        lb->line[lb->len] = 0;
+        xSemaphoreTake(s_cmd_lock, portMAX_DELAY);
+        if (lb->overflow) {
+            reply_err("?", "line too long");
+        } else {
+            char *argv[ARGV_MAX];
+            int argc = tokenize(lb->line, argv, ARGV_MAX);
+            if (argc > 0) dispatch(argc, argv);
+        }
+        xSemaphoreGive(s_cmd_lock);
+        lb->len = 0;
+        lb->overflow = false;
+    } else if (lb->len < LINE_MAX_LEN - 1) {
+        lb->line[lb->len++] = (char)ch;
+    } else {
+        lb->overflow = true;
+    }
+}
+
+static int out_write(void *cookie, const char *buf, int n)
+{
+    (void)cookie;
+    if (s_local_out && s_orig_out) {
+        fwrite(buf, 1, n, s_orig_out);
+        fflush(s_orig_out);
+    }
+    if (s_net_rb && s_client >= 0) xRingbufferSend(s_net_rb, buf, n, 0);   /* drop if full */
+    return n;
+}
+
+static int log_vprintf(const char *fmt, va_list ap)
+{
+    return vfprintf(s_out, fmt, ap);
+}
+
+void console_early_init(bool local_console)
+{
+    s_cmd_lock = xSemaphoreCreateMutex();
+    s_local_out = local_console;
+    s_net_rb = xRingbufferCreate(8192, RINGBUF_TYPE_BYTEBUF);
+    s_orig_out = stdout;
+    s_out = fwopen(NULL, out_write);
+    setvbuf(s_out, NULL, _IOLBF, 256);
+    /* New tasks copy the global stdout; this task needs its own set too. */
+    _GLOBAL_REENT->_stdout = s_out;
+    stdout = s_out;
+    esp_log_set_vprintf(log_vprintf);
+}
+
+/* ---- local console ---- */
+
+static int console_read(uint8_t *ch)
+{
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    return usb_serial_jtag_read_bytes(ch, 1, portMAX_DELAY);
+#else
+    return uart_read_bytes(UART_NUM_0, ch, 1, portMAX_DELAY);
+#endif
+}
+
+static void local_task(void *arg)
+{
+    static linebuf_t lb;
     for (;;) {
         uint8_t ch;
-        if (uart_read_bytes(UART_NUM_0, &ch, 1, portMAX_DELAY) != 1) continue;
-        if (ch == '\r' || ch == '\n') {
-            if (len == 0) continue;
-            line[len] = 0;
-            if (overflow) {
-                reply_err("?", "line too long");
-            } else {
-                char *argv[ARGV_MAX];
-                int argc = tokenize(line, argv, ARGV_MAX);
-                if (argc > 0) dispatch(argc, argv);
-            }
-            len = 0;
-            overflow = false;
-        } else if (len < LINE_MAX_LEN - 1) {
-            line[len++] = (char)ch;
-        } else {
-            overflow = true;
+        if (console_read(&ch) == 1) feed(&lb, ch);
+    }
+}
+
+/* ---- TCP console ---- */
+
+static void net_tx_task(void *arg)
+{
+    for (;;) {
+        size_t n;
+        char *p = xRingbufferReceiveUpTo(s_net_rb, &n, portMAX_DELAY, 1024);
+        if (!p) continue;
+        int c = s_client;
+        if (c >= 0) send(c, p, n, 0);
+        vRingbufferReturnItem(s_net_rb, p);
+    }
+}
+
+static void net_rx_task(void *arg)
+{
+    int ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    int one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(CONSOLE_TCP_PORT),
+                             .sin_addr.s_addr = htonl(INADDR_ANY) };
+    if (bind(ls, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(ls, 1) != 0) {
+        ESP_LOGE("console", "tcp console: bind/listen failed");
+        vTaskDelete(NULL);
+    }
+    ESP_LOGI("console", "tcp console on port %d", CONSOLE_TCP_PORT);
+    static linebuf_t lb;
+    for (;;) {
+        int c = accept(ls, NULL, NULL);
+        if (c < 0) continue;
+        setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        setsockopt(c, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+        int idle = 10, intvl = 5, cnt = 3;
+        setsockopt(c, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+        setsockopt(c, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
+        setsockopt(c, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
+        struct timeval tv = { .tv_sec = 5 };
+        setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        s_client = c;
+        lb.len = 0;
+        lb.overflow = false;
+        out_lock();
+        printf("@{\"evt\":\"hello\",\"fw\":\"%s\",\"target\":\"%s\"}\n", IRIS_VERSION, CONFIG_IDF_TARGET);
+        out_unlock();
+        uint8_t buf[128];
+        int n;
+        while ((n = recv(c, buf, sizeof(buf), 0)) > 0) {
+            for (int i = 0; i < n; i++) feed(&lb, buf[i]);
         }
+        s_client = -1;
+        close(c);
     }
 }
 
 void console_start(void)
 {
-    ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, 1024, 0, 0, NULL, 0));
-    xTaskCreate(console_task, "console", 4096, NULL, 4, NULL);
+    if (s_local_out) {
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+        usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+        cfg.rx_buffer_size = 1024;
+        cfg.tx_buffer_size = 1024;
+        ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&cfg));
+        usb_serial_jtag_vfs_use_driver();   /* local output goes through the driver too */
+#else
+        ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, 1024, 0, 0, NULL, 0));
+#endif
+        xTaskCreate(local_task, "console", 4096, NULL, 4, NULL);
+    }
+    xTaskCreate(net_tx_task, "con_tx", 3072, NULL, 3, NULL);
+    xTaskCreate(net_rx_task, "con_rx", 4096, NULL, 4, NULL);
 }

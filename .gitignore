@@ -5,3 +5,4 @@ managed_components/
 dependencies.lock
 __pycache__/
 out/
+managed_components/

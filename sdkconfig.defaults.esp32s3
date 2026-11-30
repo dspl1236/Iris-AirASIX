@@ -1,0 +1,5 @@
+# ESP32-S3: console on the native USB port (USB-Serial/JTAG) for bring-up.
+# Once the AX88772 emulation takes the USB PHY, the console moves elsewhere.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y

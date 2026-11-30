@@ -7,6 +7,7 @@
 #include "netlist.h"
 #include "wifi_mgr.h"
 #include "console.h"
+#include "carside.h"
 
 void app_main(void)
 {
@@ -20,6 +21,7 @@ void app_main(void)
     util_init();
     settings_load();
     netlist_load();
+    console_early_init(!carside_uses_usb());
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());

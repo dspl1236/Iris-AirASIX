@@ -32,6 +32,9 @@ static void defaults(settings_t *c)
 #else
     c->test_ap = 0;
 #endif
+#if CONFIG_SOC_USB_OTG_SUPPORTED
+    c->usb_eth = 1;
+#endif
     strcpy(c->test_ap_ssid, "IRIS-TEST");
     strcpy(c->test_ap_pass, "iris-test");
 }
@@ -43,9 +46,14 @@ void settings_load(void)
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;
     settings_t tmp;
     size_t len = sizeof(tmp);
-    if (nvs_get_blob(h, "cfg", &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
-        tmp.version == SETTINGS_VERSION) {
-        g_cfg = tmp;
+    /* Older versions are a prefix of this struct: keep their fields, default the rest. */
+    if (nvs_get_blob(h, "cfg", &tmp, &len) == ESP_OK && len <= sizeof(tmp) && len >= 2 &&
+        tmp.version >= 1 && tmp.version <= SETTINGS_VERSION) {
+        settings_t def = g_cfg;
+        memcpy(&g_cfg, &tmp, len);
+        /* v1 blobs can be the same size (tail padding), so restore v2 defaults explicitly. */
+        if (tmp.version < 2) g_cfg.usb_eth = def.usb_eth;
+        g_cfg.version = SETTINGS_VERSION;
     } else {
         ESP_LOGI(TAG, "no stored settings, using defaults");
     }
@@ -121,6 +129,12 @@ bool settings_set(const char *key, const char *val, bool *reboot, char *err, siz
         *reboot = true;
         goto save;
     }
+    if (strcmp(key, "usb_eth") == 0) {
+        if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "usb_eth must be 0 or 1"); return false; }
+        g_cfg.usb_eth = x;
+        *reboot = true;
+        goto save;
+    }
     if (strcmp(key, "test_ap_ssid") == 0) {
         size_t n = strlen(val);
         if (n < 1 || n > 32) { snprintf(err, errlen, "ssid must be 1..32 bytes"); return false; }
@@ -159,5 +173,5 @@ void settings_print_json(FILE *f)
     fprintf(f, ",\"dns\":"); json_str(f, g_cfg.dns);
     fprintf(f, ",\"test_ap\":%u,\"test_ap_ssid\":", g_cfg.test_ap);
     json_str(f, g_cfg.test_ap_ssid);
-    fprintf(f, "}");
+    fprintf(f, ",\"usb_eth\":%u}", g_cfg.usb_eth);
 }

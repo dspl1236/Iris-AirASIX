@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 
-#define SETTINGS_VERSION 1
+#define SETTINGS_VERSION 2
 
 typedef struct {
     uint16_t version;
@@ -23,6 +23,8 @@ typedef struct {
     uint8_t  test_ap;           /* classic-ESP32 bench mode: SoftAP stands in for the car */
     char     test_ap_ssid[33];
     char     test_ap_pass[65];
+    /* v2 */
+    uint8_t  usb_eth;           /* S3: present the AX88772 on USB (the USB console goes away) */
 } settings_t;
 
 extern settings_t g_cfg;

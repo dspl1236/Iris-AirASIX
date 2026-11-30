@@ -3,13 +3,15 @@
 
 /*
  * The "car side": the network the head unit sees.
- *  - ESP32-S3 (product): emulated AX88772 USB Ethernet (not yet implemented).
+ *  - ESP32-S3 (product): emulated AX88772 USB Ethernet (usb_asix.c).
  *  - Classic ESP32 bench: a SoftAP that a laptop/phone joins in place of the car.
  * Either way it gets a fixed subnet + DHCP + DNS, and is NATed out the Wi-Fi STA.
  */
 
 /* Before esp_wifi_init: create netifs. */
 void carside_init(void);
+/* True when the car side is the emulated USB adapter (the USB console is gone). */
+bool carside_uses_usb(void);
 /* True when the Wi-Fi driver must run in APSTA mode. */
 bool carside_uses_ap(void);
 /* After esp_wifi_set_mode, before esp_wifi_start. */
