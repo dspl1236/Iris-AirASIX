@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/iris-logo-dark.svg">
-    <img src="assets/iris-logo-light.svg" alt="Iris-AirASIX" width="420">
+    <img src="assets/iris-logo.svg" alt="Iris-AirASIX" width="420">
   </picture>
 </p>
 

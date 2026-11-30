@@ -102,6 +102,13 @@ def main():
         # Horizontal lockups for README headers.
         "iris-logo-light.svg": svg(560, 200, mark(cx=100, cy=100, R=88, r_open=36)
                                    + "\n  " + wordmark(220, 104, INK_DARK, MUTED_DARK), "Iris-AirASIX"),
+        # Theme-neutral lockup (Forgejo/Gitea ignore <picture> theme switching).
+        "iris-logo.svg": svg(560, 200,
+                             '<defs><linearGradient id="wm" x1="0" x2="1" y1="0" y2="0">'
+                             '<stop offset="0" stop-color="#6d74f5"/><stop offset="1" stop-color="#b65cf0"/>'
+                             '</linearGradient></defs>\n  '
+                             + mark(cx=100, cy=100, R=88, r_open=36)
+                             + "\n  " + wordmark(220, 104, "url(#wm)", "#7c8aa0"), "Iris-AirASIX"),
         "iris-logo-dark.svg": svg(560, 200, mark(cx=100, cy=100, R=88, r_open=36, pupil="#0b1220")
                                   + "\n  " + wordmark(220, 104, INK_LIGHT, MUTED_LIGHT), "Iris-AirASIX"),
     }
