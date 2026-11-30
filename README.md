@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/iris-logo-dark.svg">
-    <img src="assets/iris-logo.svg" alt="Iris-AirASIX" width="420">
-  </picture>
+  <img src="assets/iris-logo.svg" alt="Iris-AirASIX" width="420">
 </p>
 
 <p align="center"><b>Wi-Fi to USB-Ethernet for QNX head units.</b></p>

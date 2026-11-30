@@ -12,10 +12,7 @@ HERE = Path(__file__).resolve().parent
 
 # One hue per blade, cool to warm: teal, sky, indigo, violet, magenta, amber.
 BLADES = ["#14b8a6", "#0ea5e9", "#6366f1", "#8b5cf6", "#d946ef", "#f59e0b"]
-INK_DARK = "#0f172a"     # pupil and wordmark on light backgrounds
-INK_LIGHT = "#f1f5f9"    # wordmark on dark backgrounds
-MUTED_DARK = "#64748b"
-MUTED_LIGHT = "#94a3b8"
+INK_DARK = "#0f172a"     # pupil
 
 
 def _pt(cx, cy, r, a):
@@ -99,18 +96,13 @@ def main():
         "iris-icon.svg": svg(256, 256,
                              '<rect width="256" height="256" rx="56" fill="#0b1220"/>\n  '
                              + mark(R=100, r_open=41, pupil="#0b1220"), "Iris-AirASIX"),
-        # Horizontal lockups for README headers.
-        "iris-logo-light.svg": svg(560, 200, mark(cx=100, cy=100, R=88, r_open=36)
-                                   + "\n  " + wordmark(220, 104, INK_DARK, MUTED_DARK), "Iris-AirASIX"),
-        # Theme-neutral lockup (Forgejo/Gitea ignore <picture> theme switching).
+        # Theme-neutral lockup for the README header: reads on light and dark themes.
         "iris-logo.svg": svg(560, 200,
                              '<defs><linearGradient id="wm" x1="0" x2="1" y1="0" y2="0">'
                              '<stop offset="0" stop-color="#6d74f5"/><stop offset="1" stop-color="#b65cf0"/>'
                              '</linearGradient></defs>\n  '
                              + mark(cx=100, cy=100, R=88, r_open=36)
                              + "\n  " + wordmark(220, 104, "url(#wm)", "#7c8aa0"), "Iris-AirASIX"),
-        "iris-logo-dark.svg": svg(560, 200, mark(cx=100, cy=100, R=88, r_open=36, pupil="#0b1220")
-                                  + "\n  " + wordmark(220, 104, INK_LIGHT, MUTED_LIGHT), "Iris-AirASIX"),
     }
     for name, text in files.items():
         (HERE / name).write_text(text, encoding="utf-8", newline="\n")
