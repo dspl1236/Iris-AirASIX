@@ -1,13 +1,54 @@
-# Iris-AirASIX
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/iris-logo-dark.svg">
+    <img src="assets/iris-logo-light.svg" alt="Iris-AirASIX" width="420">
+  </picture>
+</p>
 
-*Wi-Fi to USB-Ethernet for QNX head units.*
+<p align="center"><b>Wi-Fi to USB-Ethernet for QNX head units.</b></p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-0.1.0-6366f1">
+  <img alt="ESP-IDF" src="https://img.shields.io/badge/ESP--IDF-v5.4.2-0ea5e9">
+  <img alt="target" src="https://img.shields.io/badge/target-ESP32--S3-14b8a6">
+  <img alt="status" src="https://img.shields.io/badge/USB%20emulation-in%20progress-f59e0b">
+</p>
+
+---
 
 An ESP32-S3 dongle that pretends to be an ASIX AX88772 USB Ethernet adapter (0b95:7720) for
-Harman-Becker QNX head units (Audi MMI 3G+, Porsche PCM 3.1). It joins a home Wi-Fi network
-or a phone hotspot as a client and NATs the car's traffic out over it.
+Harman-Becker QNX head units (Audi MMI 3G+, RNS-850, Porsche PCM 3.1). It joins a home Wi-Fi
+network or a phone hotspot as a client and NATs the car's traffic out over it. The head unit's
+stock ASIX driver picks it up, so nothing on the unit needs patching.
 
-**Status (0.1.0):** the Wi-Fi client side works on a classic ESP32. The USB AX88772 emulation
-(S3 only) is not written yet. The emulation spec is in `D:\PCM\ghidra_out_asix\asix772_emulation_spec.md`.
+```
+ head unit ──USB── [ Iris: fake AX88772 ── DHCP/NAT ── Wi-Fi client ] ))) hotspot / home Wi-Fi ── internet
+            10.42.0.x                                                   any upstream
+```
+
+## Status
+
+| Part | State |
+|---|---|
+| Wi-Fi client: priority list, backoff, roaming, internet check | ✅ working (classic ESP32 bench) |
+| NAT router + DHCP on a fixed car-side subnet | ✅ working (bench SoftAP) |
+| Desktop tool: networks, settings, flashing | ✅ working |
+| USB AX88772 emulation (ESP32-S3) | 🚧 next, once the S3 boards are on the bench |
+| In-car test (MMI 3G+, PCM 3.1) | ⏳ after USB emulation |
+
+## Supported head units
+
+| Unit | How it gets online |
+|---|---|
+| Audi MMI 3G / 3G+ | Factory "DLink" LAN mode: `en5` becomes the default route with DHCP DNS |
+| Porsche PCM 3.1 | PCM-Forge "USB Ethernet" module |
+| VW RNS-850 and other Harman QNX units | Same stock `devn-asix` driver; untested |
+
+## Hardware
+
+Any **ESP32-S3** board with the native USB port broken out works (full-speed USB is enough;
+the driver has no high-speed assumptions). Boards with an external antenna connector help in a car.
+A classic ESP32 has no USB device port, so it can only run the Wi-Fi side for bench testing.
 
 ## Behaviour
 - **Network list:** an ordered list of known networks, up to 16. Index 0 has the highest priority.
@@ -46,3 +87,9 @@ UART0, 115200 baud. One command per line, and each reply is a single `@{json}` l
     connect <i> | set <key> <value> | reboot | factory
 
 Passwords are write-only over the protocol, but they are stored in plain text in NVS (flash encryption is a later item).
+
+## Project layout
+
+    main/      firmware (Wi-Fi manager, NAT/DHCP car side, serial console)
+    tool/      desktop tool (Tkinter)
+    assets/    logo and icons; regenerate the SVGs with `python assets/gen_logo.py`

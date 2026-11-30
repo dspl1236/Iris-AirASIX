@@ -72,6 +72,16 @@ def default_fw_dir() -> str:
     return ""
 
 
+def icon_path() -> str:
+    """The window icon: next to the frozen exe, or in ../assets from source."""
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    for cand in (os.path.join(base, "iris-icon-256.png"),
+                 os.path.join(base, "..", "assets", "iris-icon-256.png")):
+        if os.path.isfile(cand):
+            return os.path.normpath(cand)
+    return ""
+
+
 # --------------------------------------------------------------------- device
 
 class Device:
@@ -191,6 +201,13 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("%s %s" % (APP, TOOL_VERSION))
+        ico = icon_path()
+        if ico:
+            try:
+                self._icon = tk.PhotoImage(file=ico)   # keep a reference
+                self.iconphoto(True, self._icon)
+            except tk.TclError:
+                pass
         self.minsize(760, 560)
         self.events = queue.Queue()
         self.dev = Device(self.events)

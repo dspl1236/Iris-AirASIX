@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Iris-AirASIX">
+  <title>Iris-AirASIX</title>
+  <path d="M128.00,82.00 L238.57,145.84 A112,112 0 0 0 198.73,41.16 Z" fill="#14b8a6"/>
+  <path d="M167.84,105.00 L167.84,232.68 A112,112 0 0 0 238.57,145.84 Z" fill="#0ea5e9"/>
+  <path d="M167.84,151.00 L57.27,214.84 A112,112 0 0 0 167.84,232.68 Z" fill="#6366f1"/>
+  <path d="M128.00,174.00 L17.43,110.16 A112,112 0 0 0 57.27,214.84 Z" fill="#8b5cf6"/>
+  <path d="M88.16,151.00 L88.16,23.32 A112,112 0 0 0 17.43,110.16 Z" fill="#d946ef"/>
+  <path d="M88.16,105.00 L198.73,41.16 A112,112 0 0 0 88.16,23.32 Z" fill="#f59e0b"/>
+  <line x1="128.00" y1="82.00" x2="238.57" y2="145.84" stroke="#0f172a" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="167.84" y1="105.00" x2="167.84" y2="232.68" stroke="#0f172a" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="167.84" y1="151.00" x2="57.27" y2="214.84" stroke="#0f172a" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="128.00" y1="174.00" x2="17.43" y2="110.16" stroke="#0f172a" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="88.16" y1="151.00" x2="88.16" y2="23.32" stroke="#0f172a" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="88.16" y1="105.00" x2="198.73" y2="41.16" stroke="#0f172a" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <polygon points="128.00,82.00 167.84,105.00 167.84,151.00 128.00,174.00 88.16,151.00 88.16,105.00" fill="#0f172a"/>
+  <circle cx="128" cy="142.00" r="5.00" fill="#ffffff"/>
+  <path d="M118.10,132.10 A14.00,14.00 0 0 1 137.90,132.10" fill="none" stroke="#ffffff" stroke-width="5.50" stroke-linecap="round"/>
+  <path d="M110.32,124.32 A25.00,25.00 0 0 1 145.68,124.32" fill="none" stroke="#ffffff" stroke-width="5.50" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="112" fill="none" stroke="#0f172a" stroke-opacity="0.15" stroke-width="2"/>
+</svg>
