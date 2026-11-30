@@ -26,6 +26,7 @@ bool asix_host_ready(void);
 
 typedef struct {
     uint32_t rx_frames, rx_bad, tx_frames, tx_drops, ctrl_unknown;
+    uint32_t rx_cut;   /* records cut short at a transfer boundary (dropped) */
 } asix_stats_t;
 void asix_get_stats(asix_stats_t *s);
 
@@ -38,3 +39,7 @@ typedef struct {
     uint8_t data[8];
 } asix_req_t;
 uint32_t asix_history(asix_req_t *out, uint32_t max);
+
+/* Raw OUT bytes leading up to the i-th unexplained resync (bring-up aid). */
+uint32_t asix_raw_capture(uint32_t i, const uint8_t **out);
+uint32_t asix_xfer_log(uint32_t i, uint32_t *start, const uint32_t **off, const uint16_t **len);

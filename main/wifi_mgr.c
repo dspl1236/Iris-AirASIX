@@ -609,6 +609,9 @@ void wifi_mgr_start(void)
     carside_configure_wifi();
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);   /* we're a router: latency over power */
+    /* Small-antenna boards (S3 Super Mini) lose most uplink frames at the
+     * default 20 dBm; 15 dBm delivered 100% (tx_power setting, 0 = default). */
+    if (g_cfg.tx_power) esp_wifi_set_max_tx_power((int8_t)g_cfg.tx_power);
     esp_log_level_set("wifi", ESP_LOG_WARN);
 
     xTaskCreate(mgr_task, "wifimgr", 6144, NULL, 5, NULL);

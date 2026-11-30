@@ -5,6 +5,7 @@
 #include "nvs.h"
 #include "esp_netif.h"
 #include "esp_log.h"
+#include "esp_wifi.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "settings";
@@ -34,6 +35,7 @@ static void defaults(settings_t *c)
 #endif
 #if CONFIG_SOC_USB_OTG_SUPPORTED
     c->usb_eth = 1;
+    c->tx_power = 60;   /* 15 dBm: S3 Super Mini uplink collapses at 20 dBm */
 #endif
     strcpy(c->test_ap_ssid, "IRIS-TEST");
     strcpy(c->test_ap_pass, "iris-test");
@@ -52,7 +54,10 @@ void settings_load(void)
         settings_t def = g_cfg;
         memcpy(&g_cfg, &tmp, len);
         /* v1 blobs can be the same size (tail padding), so restore v2 defaults explicitly. */
-        if (tmp.version < 2) g_cfg.usb_eth = def.usb_eth;
+        if (tmp.version < 2) {
+            g_cfg.usb_eth = def.usb_eth;
+            g_cfg.tx_power = def.tx_power;
+        }
         g_cfg.version = SETTINGS_VERSION;
     } else {
         ESP_LOGI(TAG, "no stored settings, using defaults");
@@ -129,6 +134,16 @@ bool settings_set(const char *key, const char *val, bool *reboot, char *err, siz
         *reboot = true;
         goto save;
     }
+    if (strcmp(key, "tx_power") == 0) {
+        if (!parse_int(val, 0, 84, &x) || (x != 0 && x < 8)) {
+            snprintf(err, errlen, "tx_power is 0 (default) or 8..84 quarter-dBm");
+            return false;
+        }
+        g_cfg.tx_power = x;
+        if (x) esp_wifi_set_max_tx_power((int8_t)x);   /* live; 0 takes effect after reboot */
+        else *reboot = true;
+        goto save;
+    }
     if (strcmp(key, "usb_eth") == 0) {
         if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "usb_eth must be 0 or 1"); return false; }
         g_cfg.usb_eth = x;
@@ -173,5 +188,5 @@ void settings_print_json(FILE *f)
     fprintf(f, ",\"dns\":"); json_str(f, g_cfg.dns);
     fprintf(f, ",\"test_ap\":%u,\"test_ap_ssid\":", g_cfg.test_ap);
     json_str(f, g_cfg.test_ap_ssid);
-    fprintf(f, ",\"usb_eth\":%u}", g_cfg.usb_eth);
+    fprintf(f, ",\"usb_eth\":%u,\"tx_power\":%u}", g_cfg.usb_eth, g_cfg.tx_power);
 }

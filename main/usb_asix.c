@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/message_buffer.h"
+#include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_timer.h"
@@ -97,9 +99,31 @@ typedef struct {
 } txbuf_t;
 
 static QueueHandle_t s_txq;
-static uint8_t s_in_buf[1514 + 4] __attribute__((aligned(4)));
+
+/* OUT path (host to device): ISR -> message buffer -> rx_task. */
+#define OUT_MB_SIZE 12288
+/* Each message: 1 flag byte (bit0 = last packet of a USB transfer) + payload. */
+#define OUT_MSG_MAX (1 + FS_MPS)
+#define OUT_MB_NEED (OUT_MSG_MAX + sizeof(size_t))
+static MessageBufferHandle_t s_out_mb;
+static volatile bool s_out_parked;    /* ISR stopped re-arming: buffer was full */
+/* Every host driver seen accepts 2 KB per transfer (QNX: 2048 buffer; Linux
+ * 2048; Windows asks for 4 KB via RX_CTL MFB), so pack records up to 2 KB. */
+#define IN_MAX 2048
+static uint8_t s_in_buf[IN_MAX] __attribute__((aligned(4)));
+static txbuf_t *s_pending;   /* dequeued but did not fit the last transfer */
 static volatile bool s_need_zlp;
 static uint8_t s_int_buf[8] __attribute__((aligned(4)));
+
+/* Threading: every IN and interrupt transfer is started from the TinyUSB task.
+ * Completions are taken in xfer_isr (which then owns nothing: busy/claimed are
+ * already clear) and turned into a deferred call. Starting transfers from other
+ * tasks raced with TinyUSB's own busy/claimed bookkeeping on the other core and
+ * could wedge the IN endpoint (seen as a stalled download, tx_drop climbing). */
+static void kick_in(void);
+static void send_link_status(void);
+static void kick_cb(void *arg) { (void)arg; kick_in(); }
+static void int_cb(void *arg) { (void)arg; send_link_status(); kick_in(); }
 
 static void kick_in(void)
 {
@@ -111,11 +135,19 @@ static void kick_in(void)
             usbd_edpt_xfer(0, EP_IN, NULL, 0, false);
             return;
         }
+        uint16_t n = 0;
         txbuf_t *t;
-        if (xQueueReceive(s_txq, &t, 0) == pdTRUE) {
-            memcpy(s_in_buf, t->data, t->len);
-            uint16_t n = t->len;
+        for (;;) {
+            if (s_pending) { t = s_pending; s_pending = NULL; }
+            else if (xQueueReceive(s_txq, &t, 0) != pdTRUE) break;
+            uint16_t rec = (t->len + 1) & ~1;   /* records start on even offsets */
+            if (n + rec > IN_MAX) { s_pending = t; break; }
+            memcpy(s_in_buf + n, t->data, t->len);
+            if (rec != t->len) s_in_buf[n + t->len] = 0;
+            n += rec;
             free(t);
+        }
+        if (n) {
             /* A transfer that fills whole packets must end with a ZLP. */
             s_need_zlp = (n % FS_MPS) == 0;
             usbd_edpt_xfer(0, EP_IN, s_in_buf, n, false);
@@ -123,7 +155,7 @@ static void kick_in(void)
         }
         usbd_edpt_release(0, EP_IN);
         /* A frame may have been queued while we held the claim. */
-        if (uxQueueMessagesWaiting(s_txq) == 0) return;
+        if (!s_pending && uxQueueMessagesWaiting(s_txq) == 0) return;
     }
 }
 
@@ -152,7 +184,7 @@ bool asix_send(const void *frame, uint16_t len)
         return false;
     }
     s_stats.tx_frames++;
-    kick_in();
+    usbd_defer_func(kick_cb, NULL, false);
     return true;
 }
 
@@ -168,29 +200,89 @@ static void send_link_status(void)
 /* ------------------------------------------------------------ RX from host */
 
 /* The host sends [len][~len][frame] records, possibly packed, possibly split
- * across packets, with no ZLP; Linux may add a 0xffff0000 pad word. Parse as
- * a byte stream, one 64-byte packet at a time. */
+ * across packets, with no ZLP. Linux may add a 0xffff0000 pad word; Windows
+ * pads odd-length frames with one byte. Parse as a byte stream.
+ *
+ * Packets are taken one 64-byte transfer at a time (a bigger transfer would
+ * stall on a record that ends on a packet boundary, since hosts send no ZLP).
+ * To keep the endpoint busy, the transfer is re-armed from the ISR and the
+ * bytes go through a stream buffer to the parser task. */
+static bool s_after_odd;              /* last frame had odd length: a pad byte may follow */
+
+/* Raw capture of the bytes before an unexplained resync (bring-up aid). */
+#define RAW_N 2048
+static uint8_t s_raw[RAW_N];
+static uint32_t s_rx_total;           /* bytes stored into s_raw so far */
+static uint32_t s_parse_pos;          /* stream offset of the next byte to parse */
+static uint32_t s_hdr_pos[4];         /* stream offsets of the last accepted headers */
+#define CAP_N 4
+#define CAP_LEN 1024
+static uint8_t s_cap[CAP_N][CAP_LEN + 16];
+static uint32_t s_cap_n;
+#define XL_N 64
+static volatile uint32_t s_xl_off[XL_N];   /* stream offset where this transfer's bytes start */
+static volatile uint16_t s_xl_len[XL_N];
+static volatile uint32_t s_xl_n, s_isr_total;
+static uint32_t s_cap_xl_off[CAP_N][XL_N];
+static uint16_t s_cap_xl_len[CAP_N][XL_N];
+static uint32_t s_cap_start[CAP_N];
 static uint8_t s_out_pkt[FS_MPS] __attribute__((aligned(4)));
 static uint8_t s_hdr[4];
 static uint8_t s_hdr_n;
 static uint8_t s_frame[1518];
-static uint16_t s_frame_len, s_frame_n;
+static uint16_t s_frame_len, s_frame_n, s_last_frame_len;
 
 static void rx_bytes(const uint8_t *p, uint32_t n)
 {
+    for (uint32_t k = 0; k < n; k++) s_raw[(s_rx_total + k) % RAW_N] = p[k];
+    s_rx_total += n;
     while (n) {
         if (s_frame_len == 0) {
             s_hdr[s_hdr_n++] = *p++;
             n--;
+            s_parse_pos++;
             if (s_hdr_n < 4) continue;
             uint16_t a = s_hdr[0] | s_hdr[1] << 8, b = s_hdr[2] | s_hdr[3] << 8;
             if (a == 0x0000 && b == 0xffff) { s_hdr_n = 0; continue; }   /* Linux pad word */
-            if ((a ^ b) == 0xffff && (a & 0x7ff) >= 14 && (a & 0x7ff) <= sizeof(s_frame)) {
-                s_frame_len = a & 0x7ff;
+            /* Length is 11 bits: the top 5 bits of a real header are always 0.
+             * (Without that check, Windows' odd-frame pad byte plus the first
+             * 3 bytes of the real header can pass as a bogus header.) */
+            if ((a ^ b) == 0xffff && (a & 0xf800) == 0 && a >= 14 && a <= sizeof(s_frame)) {
+                s_frame_len = a;
                 s_frame_n = 0;
                 s_hdr_n = 0;
+                s_after_odd = false;
+                memmove(s_hdr_pos, s_hdr_pos + 1, 3 * sizeof(uint32_t));
+                s_hdr_pos[3] = s_parse_pos - 4;
+            } else if (s_after_odd) {
+                /* Windows' even-padding byte after an odd frame: expected. */
+                s_after_odd = false;
+                memmove(s_hdr, s_hdr + 1, 3);
+                s_hdr_n = 3;
             } else {
-                /* Resync: drop one byte. */
+                /* Resync: drop one byte. Keep the raw bytes of the first few. */
+                if (s_cap_n < CAP_N && (s_stats.rx_bad == 0 || s_last_frame_len)) {
+                    /* window: 960 bytes before the failing header's first byte, 64 after */
+                    uint32_t fail = s_parse_pos - 4, start = fail - 960;
+                    for (int k = 0; k < CAP_LEN; k++) {
+                        uint32_t at = start + k;
+                        s_cap[s_cap_n][k] = (at < s_rx_total && s_rx_total - at <= RAW_N) ? s_raw[at % RAW_N] : 0xEE;
+                    }
+                    s_cap_start[s_cap_n] = start;
+                    for (int k = 0; k < XL_N; k++) {
+                        uint32_t j = (s_xl_n + k) % XL_N;   /* oldest first */
+                        s_cap_xl_off[s_cap_n][k] = s_xl_off[j];
+                        s_cap_xl_len[s_cap_n][k] = s_xl_len[j];
+                    }
+                    /* trailer: offsets of the last 4 headers relative to the window start (signed) */
+                    for (int k = 0; k < 4; k++) {
+                        int32_t rel = (int32_t)(s_hdr_pos[k] - start);
+                        memcpy(&s_cap[s_cap_n][CAP_LEN + 4 * k], &rel, 4);
+                    }
+                    hist_add(0xBB, 0, s_last_frame_len, (uint16_t)s_cap_n, 4, s_hdr);
+                    s_cap_n++;
+                    s_last_frame_len = 0;   /* one capture per burst */
+                }
                 s_stats.rx_bad++;
                 memmove(s_hdr, s_hdr + 1, 3);
                 s_hdr_n = 3;
@@ -201,11 +293,14 @@ static void rx_bytes(const uint8_t *p, uint32_t n)
         if (take > n) take = n;
         memcpy(s_frame + s_frame_n, p, take);
         s_frame_n += take;
+        s_parse_pos += take;
         p += take;
         n -= take;
         if (s_frame_n == s_frame_len) {
             s_stats.rx_frames++;
             if (s_rx_cb) s_rx_cb(s_frame, s_frame_len);
+            s_last_frame_len = s_frame_len;
+            s_after_odd = s_frame_len & 1;
             s_frame_len = 0;
         }
     }
@@ -231,9 +326,13 @@ static void drv_reset(uint8_t rhport)
     s_need_zlp = false;
     s_hdr_n = 0;
     s_frame_len = 0;
+    s_after_odd = false;
+    s_out_parked = false;
     s_rx_ctl = 0;
     txbuf_t *t;
     while (s_txq && xQueueReceive(s_txq, &t, 0) == pdTRUE) free(t);
+    free(s_pending);
+    s_pending = NULL;
 }
 
 static uint16_t drv_open(uint8_t rhport, tusb_desc_interface_t const *itf, uint16_t max_len)
@@ -254,6 +353,79 @@ static uint16_t drv_open(uint8_t rhport, tusb_desc_interface_t const *itf, uint1
     arm_out();
     send_link_status();
     return len;
+}
+
+static bool drv_xfer_isr(uint8_t rhport, uint8_t ep, xfer_result_t res, uint32_t n)
+{
+    if (ep == EP_IN) {
+        usbd_defer_func(kick_cb, NULL, true);
+        return true;
+    }
+    if (ep == EP_INT) {
+        /* Re-arm "link up" for the next poll; also a periodic kick for IN, in
+         * case a deferred kick was dropped on a full event queue. */
+        usbd_defer_func(int_cb, NULL, true);
+        return true;
+    }
+    if (ep != EP_OUT) return false;
+    BaseType_t woken = pdFALSE;
+    if (res == XFER_RESULT_SUCCESS) {
+        /* A short packet (or ZLP) ends the host's transfer: every known host
+         * driver submits whole frames per transfer, so it is a frame boundary. */
+        static uint8_t msg[OUT_MSG_MAX];
+        msg[0] = n < FS_MPS ? 1 : 0;
+        memcpy(msg + 1, s_out_pkt, n);
+        size_t sent = xMessageBufferSendFromISR(s_out_mb, msg, n + 1, &woken);
+        sent = sent ? sent - 1 : 0;
+        uint32_t i = s_xl_n++ % XL_N;
+        s_xl_off[i] = s_isr_total;
+        s_xl_len[i] = (uint16_t)(n | (sent != n ? 0x8000 : 0));   /* 0x8000: stream buffer overflow */
+        s_isr_total += n;
+    } else {
+        uint32_t i = s_xl_n++ % XL_N;
+        s_xl_off[i] = s_isr_total;
+        s_xl_len[i] = 0x4000 | (res & 0xff);   /* 0x4000: failed transfer */
+    }
+    if (s_mounted && xMessageBufferSpacesAvailable(s_out_mb) >= OUT_MB_NEED) {
+        usbd_edpt_xfer(rhport, EP_OUT, s_out_pkt, sizeof(s_out_pkt), true);
+    } else {
+        s_out_parked = true;   /* NAK the host until the parser catches up */
+    }
+    portYIELD_FROM_ISR(woken);
+    return true;
+}
+
+/* End of a host transfer: the parser must be between records. If it is not,
+ * the record in progress is damaged (or a false header was taken): drop it
+ * and start clean with the next transfer instead of scanning through data. */
+static void rx_transfer_end(void)
+{
+    if (s_frame_len == 0 && (s_hdr_n == 0 || (s_hdr_n == 1 && s_after_odd))) {
+        s_hdr_n = 0;          /* (a lone byte after an odd frame is Windows' pad) */
+        s_after_odd = false;
+        return;
+    }
+    s_stats.rx_cut++;
+    hist_add(0xCC, 0, s_frame_len, s_frame_n, s_hdr_n, s_hdr);
+    s_frame_len = 0;
+    s_hdr_n = 0;
+    s_after_odd = false;
+}
+
+static void rx_task(void *arg)
+{
+    static uint8_t buf[OUT_MSG_MAX];
+    for (;;) {
+        size_t n = xMessageBufferReceive(s_out_mb, buf, sizeof(buf), portMAX_DELAY);
+        if (n) {
+            rx_bytes(buf + 1, n - 1);
+            if (buf[0] & 1) rx_transfer_end();
+        }
+        if (s_out_parked && xMessageBufferSpacesAvailable(s_out_mb) >= OUT_MB_NEED) {
+            s_out_parked = false;
+            arm_out();
+        }
+    }
 }
 
 static bool drv_xfer_cb(uint8_t rhport, uint8_t ep, xfer_result_t res, uint32_t n)
@@ -285,7 +457,7 @@ static const usbd_class_driver_t s_driver = {
     .open = drv_open,
     .control_xfer_cb = drv_ctrl_cb,
     .xfer_cb = drv_xfer_cb,
-    .xfer_isr = NULL,
+    .xfer_isr = drv_xfer_isr,
     .sof = NULL,
 };
 
@@ -357,7 +529,7 @@ bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_requ
         case 0x08:                                                             /* WRITE_MII_REG */
             if ((val & 0x1f) == PHY_ADDR && idx < 32) {
                 uint16_t v = s_ctrl[0] | s_ctrl[1] << 8;
-                if (idx == 0) v &= ~(0x8000 | 0x0200);   /* reset / restart-AN self-clear */
+                if (idx == 0) v = (v & ~(0x8000 | 0x0200)) | 0x2100;   /* self-clear reset/restart-AN; stay 100/FD */
                 if (idx != 1 && idx != 2 && idx != 3) s_mii[idx] = v;
             }
             break;
@@ -430,6 +602,22 @@ bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_requ
 
 /* ------------------------------------------------------------ start */
 
+uint32_t asix_xfer_log(uint32_t i, uint32_t *start, const uint32_t **off, const uint16_t **len)
+{
+    if (i >= s_cap_n) return 0;
+    *start = s_cap_start[i];
+    *off = s_cap_xl_off[i];
+    *len = s_cap_xl_len[i];
+    return XL_N;
+}
+
+uint32_t asix_raw_capture(uint32_t i, const uint8_t **out)
+{
+    if (i >= s_cap_n) return 0;
+    *out = s_cap[i];
+    return CAP_LEN + 16;
+}
+
 void asix_get_stats(asix_stats_t *s)
 {
     *s = s_stats;
@@ -442,8 +630,10 @@ esp_err_t asix_start(const uint8_t host_mac[6], asix_rx_cb_t rx)
              host_mac[0], host_mac[1], host_mac[2], host_mac[3], host_mac[4], host_mac[5]);
     s_rx_cb = rx;
     phy_reset();
-    s_txq = xQueueCreate(24, sizeof(txbuf_t *));
-    if (!s_txq) return ESP_ERR_NO_MEM;
+    s_txq = xQueueCreate(64, sizeof(txbuf_t *));
+    s_out_mb = xMessageBufferCreate(OUT_MB_SIZE);
+    if (!s_txq || !s_out_mb) return ESP_ERR_NO_MEM;
+    xTaskCreate(rx_task, "asix_rx", 4096, NULL, 6, NULL);
 
     const tinyusb_config_t cfg = {
         .device_descriptor = &s_dev_desc,

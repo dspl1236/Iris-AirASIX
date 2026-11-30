@@ -20,3 +20,6 @@ void carside_configure_wifi(void);
 void carside_on_ap_start(void);
 /* Number of clients currently on the car side (-1 = unknown). */
 int carside_client_count(void);
+/* Frames from the car the IP stack refused (queue full / no memory). */
+#include <stdint.h>
+uint32_t carside_rx_drops(void);

@@ -67,13 +67,17 @@ static void usb_free_rx(void *h, void *buf)
     free(buf);
 }
 
+static uint32_t s_rx_drops;   /* frames from the car lwIP could not take */
+
+uint32_t carside_rx_drops(void) { return s_rx_drops; }
+
 static void usb_rx(const uint8_t *frame, uint16_t len)
 {
     if (!s_usb) return;
     void *copy = malloc(len);
-    if (!copy) return;
+    if (!copy) { s_rx_drops++; return; }
     memcpy(copy, frame, len);
-    if (esp_netif_receive(s_usb, copy, len, copy) != ESP_OK) free(copy);
+    if (esp_netif_receive(s_usb, copy, len, copy) != ESP_OK) { s_rx_drops++; free(copy); }
 }
 
 static esp_err_t usb_post_attach(esp_netif_t *netif, void *args)

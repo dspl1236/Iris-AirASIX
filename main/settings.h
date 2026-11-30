@@ -25,6 +25,7 @@ typedef struct {
     char     test_ap_pass[65];
     /* v2 */
     uint8_t  usb_eth;           /* S3: present the AX88772 on USB (the USB console goes away) */
+    uint8_t  tx_power;          /* Wi-Fi max TX power, quarter dBm (8..84); 0 = driver default */
 } settings_t;
 
 extern settings_t g_cfg;

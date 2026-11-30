@@ -16,7 +16,10 @@
 #include "freertos/ringbuf.h"
 #include "esp_log.h"
 #include "lwip/sockets.h"
+#include "lwip/stats.h"
+#include "lwip/memp.h"
 #include "esp_system.h"
+#include "esp_wifi.h"
 #if CONFIG_SOC_USB_OTG_SUPPORTED
 #include "soc/rtc_cntl_reg.h"
 #include "tinyusb.h"
@@ -28,6 +31,7 @@
 #include "netlist.h"
 #include "settings.h"
 #include "wifi_mgr.h"
+#include "carside.h"
 #include "util.h"
 
 #define LINE_MAX_LEN 256
@@ -234,10 +238,11 @@ static void dispatch(int argc, char **argv)
         asix_get_stats(&st);
         out_lock();
         printf("@{\"cmd\":\"usbstat\",\"ok\":true,\"ready\":%s,\"rx\":%lu,\"rx_bad\":%lu,"
-               "\"tx\":%lu,\"tx_drop\":%lu,\"ctrl_unknown\":%lu}\n",
+               "\"tx\":%lu,\"tx_drop\":%lu,\"ctrl_unknown\":%lu,\"ip_drop\":%lu,\"rx_cut\":%lu}\n",
                asix_host_ready() ? "true" : "false", (unsigned long)st.rx_frames,
                (unsigned long)st.rx_bad, (unsigned long)st.tx_frames, (unsigned long)st.tx_drops,
-               (unsigned long)st.ctrl_unknown);
+               (unsigned long)st.ctrl_unknown, (unsigned long)carside_rx_drops(),
+               (unsigned long)st.rx_cut);
         out_unlock();
 #else
         reply_err(c, "no USB device on this chip");
@@ -259,6 +264,55 @@ static void dispatch(int argc, char **argv)
 #else
         reply_err(c, "no USB device on this chip");
 #endif
+    } else if (!strcmp(c, "usbraw")) {
+#if CONFIG_SOC_USB_OTG_SUPPORTED
+        /* usbraw <i>: capture i (raw bytes + the OUT transfer log), one per call */
+        uint32_t i = argc > 1 ? (uint32_t)atoi(argv[1]) : 0;
+        const uint8_t *d;
+        uint32_t st, n = asix_raw_capture(i, &d);
+        const uint32_t *xo;
+        const uint16_t *xlen;
+        if (!n || !asix_xfer_log(i, &st, &xo, &xlen)) return reply_err(c, "no such capture");
+        out_lock();
+        printf("@{\"cmd\":\"usbraw\",\"ok\":true,\"i\":%lu,\"raw\":\"", (unsigned long)i);
+        for (uint32_t k = 0; k < n; k++) printf("%02x", d[k]);
+        printf("\",\"xfers\":[");
+        for (uint32_t k = 0; k < 64; k++)
+            printf("%s[%ld,%u]", k ? "," : "", (long)(int32_t)(xo[k] - st), xlen[k]);
+        printf("]}\n");
+        out_unlock();
+#else
+        reply_err(c, "no USB device on this chip");
+#endif
+    } else if (!strcmp(c, "netstat")) {
+#if LWIP_STATS
+        out_lock();
+        printf("@{\"cmd\":\"netstat\",\"ok\":true,"
+               "\"link\":{\"xmit\":%u,\"recv\":%u,\"drop\":%u,\"memerr\":%u,\"err\":%u},"
+               "\"ip\":{\"xmit\":%u,\"recv\":%u,\"fw\":%u,\"drop\":%u,\"err\":%u,\"memerr\":%u,\"rterr\":%u,\"proterr\":%u}"
+               "}\n",
+               (unsigned)lwip_stats.link.xmit, (unsigned)lwip_stats.link.recv, (unsigned)lwip_stats.link.drop,
+               (unsigned)lwip_stats.link.memerr, (unsigned)lwip_stats.link.err,
+               (unsigned)lwip_stats.ip.xmit, (unsigned)lwip_stats.ip.recv, (unsigned)lwip_stats.ip.fw,
+               (unsigned)lwip_stats.ip.drop, (unsigned)lwip_stats.ip.err, (unsigned)lwip_stats.ip.memerr,
+               (unsigned)lwip_stats.ip.rterr, (unsigned)lwip_stats.ip.proterr);
+        out_unlock();
+#else
+        reply_err(c, "built without CONFIG_LWIP_STATS");
+#endif
+    } else if (!strcmp(c, "txpower")) {
+        /* txpower [quarter-dBm 8..84]: runtime only (not saved), for antenna tests */
+        if (argc > 1) {
+            int q = atoi(argv[1]);
+            if (q < 8 || q > 84) return reply_err(c, "txpower is 8..84 (quarter dBm)");
+            esp_err_t e = esp_wifi_set_max_tx_power((int8_t)q);
+            if (e != ESP_OK) return reply_err(c, esp_err_to_name(e));
+        }
+        int8_t cur = 0;
+        esp_wifi_get_max_tx_power(&cur);
+        out_lock();
+        printf("@{\"cmd\":\"txpower\",\"ok\":true,\"qdbm\":%d}\n", cur);
+        out_unlock();
     } else if (!strcmp(c, "factory")) {
         netlist_clear();
         settings_reset();
@@ -338,7 +392,7 @@ void console_early_init(bool local_console)
 {
     s_cmd_lock = xSemaphoreCreateMutex();
     s_local_out = local_console;
-    s_net_rb = xRingbufferCreate(8192, RINGBUF_TYPE_BYTEBUF);
+    s_net_rb = xRingbufferCreate(16384, RINGBUF_TYPE_BYTEBUF);
     s_orig_out = stdout;
     s_out = fwopen(NULL, out_write);
     setvbuf(s_out, NULL, _IOLBF, 256);
