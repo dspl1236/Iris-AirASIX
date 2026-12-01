@@ -34,7 +34,11 @@ parts_json() {   # <build dir> <chip tag>: copy the parts, print the JSON parts 
         cp "$dir/$file" "$OUT/$name"
         [ $first = 1 ] || printf ','
         first=0
-        printf '{"path":"firmware/%s","offset":%d}' "$name" "$off"
+        # ?v=<content hash>: pages.hausofdub.com sits behind Cloudflare, which
+        # caches .bin by URL; a new build must get new URLs or the installer
+        # can be handed last release's image. (manifest.json itself isn't cached.)
+        local v; v=$(sha256sum "$OUT/$name" | cut -c1-12)
+        printf '{"path":"firmware/%s?v=%s","offset":%d}' "$name" "$v" "$off"
     done < "$dir/flash_args"
     printf ']'
 }
