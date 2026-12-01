@@ -97,7 +97,12 @@ with `--before no-reset`.
 
 The manifest lists each image as three parts at their own offsets (bootloader, partition table, app)
 rather than one merged file: a merged image fills the NVS gap with 0xFF and would wipe the saved
-networks and login on every update. `web/firmware/` and `web/manifest.json` are generated (git-ignored).
+networks and login on every update. `web/firmware/` and `web/manifest.json` are generated but
+committed: the hosted copy is published straight from `web/`, so rerun `tool/build_web.sh` and commit
+when releasing.
+
+Hosted at **https://pages.hausofdub.com/dspl1236/Iris-AirASIX/** (the `haus-pages` registry
+publishes `web/` hourly at :20, on a push to haus-pages, or on a manual run of its Deploy Pages workflow).
 The installer picks the build by chip: ESP32-S3 = the dongle, classic ESP32 = the `IRIS-TEST` bench build.
 
 ## Setup and admin page

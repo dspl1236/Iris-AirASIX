@@ -1,0 +1,9 @@
+{
+  "name": "Iris-AirASIX",
+  "version": "0.1.0",
+  "new_install_prompt_erase": true,
+  "builds": [
+    { "chipFamily": "ESP32-S3", "parts": [{"path":"firmware/iris-esp32s3-bootloader.bin","offset":0},{"path":"firmware/iris-esp32s3-iris.bin","offset":65536},{"path":"firmware/iris-esp32s3-partition-table.bin","offset":32768}] },
+    { "chipFamily": "ESP32", "parts": [{"path":"firmware/iris-esp32-bootloader.bin","offset":4096},{"path":"firmware/iris-esp32-iris.bin","offset":65536},{"path":"firmware/iris-esp32-partition-table.bin","offset":32768}] }
+  ]
+}
