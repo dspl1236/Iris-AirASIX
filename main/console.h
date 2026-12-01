@@ -13,6 +13,7 @@
  *   add "<ssid>" ["<pass>"] [hidden]   append (or update if the SSID exists)
  *   del <i> | move <from> <to> | clear
  *   connect <i>                        force this network until it drops
+ *   trust <i> 0|1                      trusted network: fwd_ports reach the head unit
  *   set <key> <value>                  see settings.h
  *   reboot | factory                   factory = wipe list + settings
  *   flashmode                          S3: reboot into ROM download mode (USB)

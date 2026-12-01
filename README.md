@@ -62,6 +62,10 @@ A classic ESP32 has no USB device port, so it can only run the Wi-Fi side for be
 - **Roaming up:** while on a lower-priority network, it scans every `roam_interval`. It switches once a higher-priority network is at or above `roam_rssi` in 2 scans in a row, and never in the first 30 s after connecting.
 - **Weak signal:** below `min_rssi` for 3 samples drops the network and searches again.
 - **Internet check:** pings `inet_target`. After `inet_fail_max` failures the network is marked no_internet and skipped for `noinet_penalty` seconds, but only if another usable network exists; no internet still beats no network.
+- **Remote access to the head unit:** mark your own networks trusted (`trust <i> 1`). While Iris
+  is on a trusted network it forwards `fwd_ports` (telnet 23 by default) from its upstream address to
+  the head unit (`fwd_host`, the first DHCP lease, 10.42.0.2), so `telnet <Iris's IP>` from the house
+  lands on the MMI/PCM. On any other network nothing reaches the head unit: outbound NAT only.
 - **Car side:** fixed subnet (`car_ip`/`car_mask`) with DHCP, and a fixed DNS server so upstream network switches stay invisible to the car.
 - **Bench mode (classic ESP32):** a SoftAP called `IRIS-TEST` (password `iris-test`) stands in for the car. Join it from a laptop or phone to test routing and switching.
 
@@ -104,12 +108,13 @@ UART0, 115200 baud. One command per line, and each reply is a single `@{json}` l
 
     add "Home WiFi" "password"     add "Phone" "pw12345678" hidden
     list | scan | status | get | move <from> <to> | del <i> | clear
-    connect <i> | set <key> <value> | reboot | factory
+    connect <i> | trust <i> 0|1 | set <key> <value> | reboot | factory
     flashmode                       S3: reboot into ROM download mode
     usbstat | usbreqs | usbraw <i>  AX88772 emulation counters, control-request history, resync captures
     netstat | txpower [8..84]       lwIP counters; read or set Wi-Fi TX power
 
-Settings added for the S3: `usb_eth` (0/1, reboot), `tx_power` (quarter dBm, live), `console_lan` (0/1, live).
+Settings added for the S3: `usb_eth` (0/1, reboot), `tx_power` (quarter dBm, live), `console_lan` (0/1, live),
+`fwd_ports` (e.g. `23,21`, `none`; live), `fwd_host` (live).
 
 Passwords are write-only over the protocol, but they are stored in plain text in NVS (flash encryption is a later item).
 

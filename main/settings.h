@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 
-#define SETTINGS_VERSION 3
+#define SETTINGS_VERSION 4
 
 typedef struct {
     uint16_t version;
@@ -28,6 +28,9 @@ typedef struct {
     uint8_t  tx_power;          /* Wi-Fi max TX power, quarter dBm (8..84); 0 = driver default */
     /* v3 */
     uint8_t  console_lan;       /* 1 = TCP console also answers on the upstream Wi-Fi; 0 = car side only */
+    /* v4 */
+    char     fwd_ports[48];     /* TCP ports forwarded to fwd_host on trusted networks, "23,21"; "" = none */
+    char     fwd_host[16];      /* the head unit on the car side (first DHCP lease) */
 } settings_t;
 
 extern settings_t g_cfg;

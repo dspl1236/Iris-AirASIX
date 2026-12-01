@@ -7,6 +7,11 @@
 #include "esp_log.h"
 #include "dhcpserver/dhcpserver.h"
 #include "dhcpserver/dhcpserver_options.h"
+#include "esp_event.h"
+#include "lwip/lwip_napt.h"
+#include "lwip/ip.h"
+#include "netlist.h"
+#include "util.h"
 
 #include "esp_mac.h"
 #include "esp_netif_defaults.h"
@@ -130,8 +135,92 @@ static void usb_init(void)
 }
 #endif
 
+/* ---- port forwards (upstream Wi-Fi -> head unit), trusted networks only ---- */
+
+#define FWD_MAX 8
+#define CONSOLE_PORT 2323
+static uint16_t s_fwd_on[FWD_MAX];   /* ports currently mapped */
+static int s_fwd_n;
+static uint32_t s_fwd_ip;            /* upstream address they are mapped on (0 = off) */
+
+bool carside_parse_ports(const char *s, uint16_t *out, int *n_out)
+{
+    int n = 0;
+    if (!strcmp(s, "none") || !*s) goto done;
+    const char *p = s;
+    while (*p) {
+        char *end;
+        long v = strtol(p, &end, 10);
+        if (end == p || v < 1 || v > 65535 || v == CONSOLE_PORT || n >= FWD_MAX) return false;
+        if (out) out[n] = (uint16_t)v;
+        n++;
+        if (*end == ',') end++;
+        else if (*end) return false;
+        p = end;
+    }
+done:
+    if (n_out) *n_out = n;
+    return true;
+}
+
+static esp_err_t fwd_apply(void *ctx)   /* runs in the lwIP thread */
+{
+    uint32_t maddr = *(uint32_t *)ctx;
+    for (int i = 0; i < s_fwd_n; i++) ip_portmap_remove(IP_PROTO_TCP, s_fwd_on[i]);
+    s_fwd_n = 0;
+    s_fwd_ip = 0;
+    if (!maddr) return ESP_OK;
+    uint16_t ports[FWD_MAX];
+    int n = 0;
+    esp_ip4_addr_t d;
+    if (!carside_parse_ports(g_cfg.fwd_ports, ports, &n) || esp_netif_str_to_ip4(g_cfg.fwd_host, &d) != ESP_OK)
+        return ESP_OK;
+    for (int i = 0; i < n; i++)
+        if (ip_portmap_add(IP_PROTO_TCP, maddr, ports[i], d.addr, ports[i])) s_fwd_on[s_fwd_n++] = ports[i];
+    if (s_fwd_n) s_fwd_ip = maddr;
+    return ESP_OK;
+}
+
+void carside_fwd_refresh(void)
+{
+    if (!s_usb && !s_ap) return;
+    uint32_t maddr = 0;
+    wifi_ap_record_t ap;
+    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    esp_netif_ip_info_t ip;
+    char ssid[33] = "";
+    if (sta && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+        memcpy(ssid, ap.ssid, 32);
+        if (netlist_is_trusted(ssid) && esp_netif_get_ip_info(sta, &ip) == ESP_OK) maddr = ip.ip.addr;
+    }
+    uint32_t was = s_fwd_ip;
+    esp_netif_tcpip_exec(fwd_apply, &maddr);
+    if (s_fwd_ip)
+        ESP_LOGI(TAG, "port forwards on (\"%s\" is trusted): %s -> %s", ssid, g_cfg.fwd_ports, g_cfg.fwd_host);
+    else if (was)
+        ESP_LOGI(TAG, "port forwards off");
+}
+
+void carside_fwd_json(FILE *f)
+{
+    fprintf(f, "\"fwd\":{\"on\":%s,\"ports\":[", s_fwd_ip ? "true" : "false");
+    for (int i = 0; i < s_fwd_n; i++) fprintf(f, "%s%u", i ? "," : "", s_fwd_on[i]);
+    fprintf(f, "],\"host\":");
+    json_str(f, g_cfg.fwd_host);
+    fprintf(f, "}");
+}
+
+static void fwd_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    carside_fwd_refresh();
+}
+
 void carside_init(void)
 {
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, fwd_event, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, fwd_event, NULL);
+    esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, fwd_event, NULL);
+
 #if CONFIG_SOC_USB_OTG_SUPPORTED
     if (carside_uses_usb()) usb_init();
 #endif

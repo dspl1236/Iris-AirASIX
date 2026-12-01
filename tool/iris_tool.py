@@ -47,6 +47,8 @@ SETTINGS = [
     ("usb_eth", "USB Ethernet (0/1)", "ESP32-S3: be the AX88772 on USB (USB console goes away). Reboot"),
     ("tx_power", "Wi-Fi TX power (1/4 dBm)", "8..84, 0 = default. S3 Super Mini: 60 (15 dBm)"),
     ("console_lan", "Console on upstream Wi-Fi (0/1)", "0 = only the car side may connect (safer)"),
+    ("fwd_ports", "Forwarded ports", "TCP ports to the head unit on trusted networks, e.g. 23,21; none = off"),
+    ("fwd_host", "Head unit address", "Car side, normally 10.42.0.2"),
 ]
 
 TCP_PORT = 2323
@@ -310,9 +312,10 @@ class App(tk.Tk):
         ttk.Label(f, text="Known networks — tried top to bottom (top = highest priority)").pack(anchor="w")
         row = ttk.Frame(f)
         row.pack(fill="both", expand=True, pady=4)
-        self.net_tv = ttk.Treeview(row, columns=("n", "ssid", "sec", "hidden"), show="headings", height=7,
+        self.net_tv = ttk.Treeview(row, columns=("n", "ssid", "sec", "hidden", "trusted"), show="headings", height=7,
                                    selectmode="browse")
-        for c, t, w in (("n", "#", 40), ("ssid", "SSID", 280), ("sec", "Security", 90), ("hidden", "Hidden", 70)):
+        for c, t, w in (("n", "#", 40), ("ssid", "SSID", 280), ("sec", "Security", 90), ("hidden", "Hidden", 60),
+                        ("trusted", "Trusted", 60)):
             self.net_tv.heading(c, text=t)
             self.net_tv.column(c, width=w, anchor="w", stretch=(c == "ssid"))
         self.net_tv.pack(side="left", fill="both", expand=True)
@@ -321,7 +324,8 @@ class App(tk.Tk):
         btns.pack(side="left", fill="y", padx=(8, 0))
         for text, cmd in (("Add…", self.add_net), ("Change password…", self.edit_net),
                           ("Move up", lambda: self.move_net(-1)), ("Move down", lambda: self.move_net(1)),
-                          ("Connect now", self.connect_net), ("Delete", self.del_net)):
+                          ("Connect now", self.connect_net), ("Trusted on/off", self.toggle_trust),
+                          ("Delete", self.del_net)):
             ttk.Button(btns, text=text, command=cmd, width=18).pack(pady=2)
 
         sh = ttk.Frame(f)
@@ -548,7 +552,8 @@ class App(tk.Tk):
         for n in self.nets:
             self.net_tv.insert("", "end", iid=str(n["i"]),
                                values=(n["i"] + 1, n["ssid"], "Open" if n.get("open") else "Password",
-                                       "yes" if n.get("hidden") else ""))
+                                       "yes" if n.get("hidden") else "",
+                                       "yes" if n.get("trusted") else ""))
         if sel is not None and str(sel) in self.net_tv.get_children():
             self.net_tv.selection_set(str(sel))
 
@@ -576,7 +581,7 @@ class App(tk.Tk):
     def _on_add(self, m):
         self.dev.send("list")
 
-    _on_del = _on_move = _on_clear = _on_add
+    _on_del = _on_move = _on_clear = _on_trust = _on_add
 
     # ---------------- network actions
     def add_net(self, ssid="", hidden=False):
@@ -613,6 +618,18 @@ class App(tk.Tk):
         j = i + delta
         if 0 <= j < len(self.nets) and self.send("move %d %d" % (i, j)):
             self.net_tv.selection_set(str(j))
+
+    def toggle_trust(self):
+        i = self.selected_net()
+        if i is None:
+            return
+        n = self.nets[i]
+        if n.get("trusted"):
+            self.send("trust %d 0" % i)
+        elif messagebox.askyesno(APP, "Trust \"%s\"?\n\nOn a trusted network, anyone on it can reach the head unit "
+                                      "on the forwarded ports (fwd_ports in Settings, telnet 23 by default). "
+                                      "Only trust your own networks." % n["ssid"]):
+            self.send("trust %d 1" % i)
 
     def del_net(self):
         i = self.selected_net()

@@ -124,8 +124,8 @@ static void cmd_list(void)
         printf("%s{\"i\":%d,\"ssid\":", i ? "," : "", i);
         json_str(stdout, net.ssid);
         /* passwords are write-only over the protocol */
-        printf(",\"open\":%s,\"hidden\":%s}", net.pass[0] ? "false" : "true",
-               net.hidden ? "true" : "false");
+        printf(",\"open\":%s,\"hidden\":%s,\"trusted\":%s}", net.pass[0] ? "false" : "true",
+               net.hidden ? "true" : "false", net.trusted ? "true" : "false");
     }
     printf("]}\n");
     out_unlock();
@@ -138,7 +138,7 @@ static void dispatch(int argc, char **argv)
     if (!strcmp(c, "help")) {
         out_lock();
         printf("@{\"cmd\":\"help\",\"ok\":true,\"cmds\":[\"version\",\"status\",\"list\",\"scan\",\"get\","
-               "\"add\",\"del\",\"move\",\"clear\",\"connect\",\"set\",\"reboot\",\"factory\","
+               "\"add\",\"del\",\"move\",\"clear\",\"connect\",\"trust\",\"set\",\"reboot\",\"factory\","
                "\"flashmode\",\"usbstat\"]}\n");
         out_unlock();
     } else if (!strcmp(c, "version")) {
@@ -201,6 +201,18 @@ static void dispatch(int argc, char **argv)
         netlist_clear();
         reply_ok(c);
         wifi_mgr_kick();
+    } else if (!strcmp(c, "trust")) {
+        int i;
+        if (argc < 3 || !parse_idx(argv[1], &i) || i >= netlist_count() ||
+            (strcmp(argv[2], "0") && strcmp(argv[2], "1")))
+            return reply_err(c, "usage: trust <index> 0|1");
+        if (netlist_set_trusted(i, argv[2][0] == '1') != ESP_OK) return reply_err(c, "save failed");
+        carside_fwd_refresh();
+        out_lock();
+        printf("@{\"cmd\":\"trust\",\"ok\":true,");
+        carside_fwd_json(stdout);
+        printf("}\n");
+        out_unlock();
     } else if (!strcmp(c, "connect")) {
         int i;
         if (argc < 2 || !parse_idx(argv[1], &i) || i >= netlist_count())

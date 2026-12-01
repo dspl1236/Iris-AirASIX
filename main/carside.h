@@ -1,5 +1,7 @@
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
 
 /*
  * The "car side": the network the head unit sees.
@@ -20,6 +22,13 @@ void carside_configure_wifi(void);
 void carside_on_ap_start(void);
 /* Number of clients currently on the car side (-1 = unknown). */
 int carside_client_count(void);
+/* Port forwards to the head unit: on only while the upstream network is
+ * saved as trusted. Re-evaluated on IP/connection changes and setting edits. */
+void carside_fwd_refresh(void);
+/* Parse "23,21": true if valid (up to out_max ports; out may be NULL). */
+bool carside_parse_ports(const char *s, uint16_t *out, int *n_out);
+/* JSON fragment: "fwd":{"on":true,"ip":"...","ports":[23]} */
+void carside_fwd_json(FILE *f);
 /* Frames from the car the IP stack refused (queue full / no memory). */
 #include <stdint.h>
 uint32_t carside_rx_drops(void);

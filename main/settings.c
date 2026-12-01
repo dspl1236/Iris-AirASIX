@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "sdkconfig.h"
+#include "carside.h"
 
 static const char *TAG = "settings";
 static const char *NS = "iris";
@@ -37,6 +38,8 @@ static void defaults(settings_t *c)
     c->usb_eth = 1;
     c->tx_power = 60;   /* 15 dBm: S3 Super Mini uplink collapses at 20 dBm */
 #endif
+    strcpy(c->fwd_ports, "23");
+    strcpy(c->fwd_host, "10.42.0.2");
     strcpy(c->test_ap_ssid, "IRIS-TEST");
     strcpy(c->test_ap_pass, "iris-test");
 }
@@ -59,6 +62,10 @@ void settings_load(void)
             g_cfg.tx_power = def.tx_power;
         }
         if (tmp.version < 3) g_cfg.console_lan = def.console_lan;
+        if (tmp.version < 4) {
+            strcpy(g_cfg.fwd_ports, def.fwd_ports);
+            strcpy(g_cfg.fwd_host, def.fwd_host);
+        }
         g_cfg.version = SETTINGS_VERSION;
     } else {
         ESP_LOGI(TAG, "no stored settings, using defaults");
@@ -145,6 +152,22 @@ bool settings_set(const char *key, const char *val, bool *reboot, char *err, siz
         else *reboot = true;
         goto save;
     }
+    if (strcmp(key, "fwd_ports") == 0) {
+        if (!carside_parse_ports(val, NULL, 0)) {
+            snprintf(err, errlen, "fwd_ports: up to 8 TCP ports like 23,21 (not 2323); 'none' = off");
+            return false;
+        }
+        strlcpy(g_cfg.fwd_ports, strcmp(val, "none") ? val : "", sizeof(g_cfg.fwd_ports));
+        carside_fwd_refresh();
+        goto save;
+    }
+    if (strcmp(key, "fwd_host") == 0) {
+        esp_ip4_addr_t a;
+        if (esp_netif_str_to_ip4(val, &a) != ESP_OK) { snprintf(err, errlen, "bad IPv4 address"); return false; }
+        strlcpy(g_cfg.fwd_host, val, sizeof(g_cfg.fwd_host));
+        carside_fwd_refresh();
+        goto save;
+    }
     if (strcmp(key, "console_lan") == 0) {
         if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "console_lan must be 0 or 1"); return false; }
         g_cfg.console_lan = x;   /* checked per connection: live */
@@ -194,6 +217,9 @@ void settings_print_json(FILE *f)
     fprintf(f, ",\"dns\":"); json_str(f, g_cfg.dns);
     fprintf(f, ",\"test_ap\":%u,\"test_ap_ssid\":", g_cfg.test_ap);
     json_str(f, g_cfg.test_ap_ssid);
-    fprintf(f, ",\"usb_eth\":%u,\"tx_power\":%u,\"console_lan\":%u}",
+    fprintf(f, ",\"usb_eth\":%u,\"tx_power\":%u,\"console_lan\":%u",
             g_cfg.usb_eth, g_cfg.tx_power, g_cfg.console_lan);
+    fprintf(f, ",\"fwd_ports\":"); json_str(f, g_cfg.fwd_ports[0] ? g_cfg.fwd_ports : "none");
+    fprintf(f, ",\"fwd_host\":"); json_str(f, g_cfg.fwd_host);
+    fprintf(f, "}");
 }

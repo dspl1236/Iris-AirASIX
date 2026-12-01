@@ -92,6 +92,8 @@ void wifi_mgr_status_json(FILE *f)
             s_st == ST_SEARCH ? 0 : s_cur_ch, s_st == ST_CONNECTED ? ip : "",
             s_forced ? "true" : "false", s_last_reason, carside_client_count(),
             netlist_count(), (long long)(now_ms() / 1000));
+    fprintf(f, ",");
+    carside_fwd_json(f);
     unlock();
 }
 

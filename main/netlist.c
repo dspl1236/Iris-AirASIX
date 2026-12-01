@@ -8,7 +8,19 @@
 static const char *TAG = "netlist";
 static const char *NS = "iris";
 
-#define NETLIST_VERSION 1
+#define NETLIST_VERSION 2
+
+/* v1 entries had no trusted flag. */
+typedef struct {
+    char ssid[33];
+    char pass[65];
+    uint8_t hidden;
+} net_v1_t;
+typedef struct {
+    uint16_t version;
+    uint16_t count;
+    net_v1_t nets[NET_MAX];
+} store_v1_t;
 
 typedef struct {
     uint16_t version;
@@ -40,11 +52,21 @@ void netlist_load(void)
     s.version = NETLIST_VERSION;
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;
-    store_t tmp;
+    static store_t tmp;   /* static: 1.6 KB */
     size_t len = sizeof(tmp);
-    if (nvs_get_blob(h, "nets", &tmp, &len) == ESP_OK && len == sizeof(tmp) &&
-        tmp.version == NETLIST_VERSION && tmp.count <= NET_MAX) {
-        s = tmp;
+    if (nvs_get_blob(h, "nets", &tmp, &len) == ESP_OK) {
+        if (len == sizeof(store_t) && tmp.version == NETLIST_VERSION && tmp.count <= NET_MAX) {
+            s = tmp;
+        } else if (len == sizeof(store_v1_t) && tmp.version == 1 && tmp.count <= NET_MAX) {
+            const store_v1_t *o = (const store_v1_t *)&tmp;
+            s.count = o->count;
+            for (int i = 0; i < o->count; i++) {
+                memcpy(s.nets[i].ssid, o->nets[i].ssid, sizeof(s.nets[i].ssid));
+                memcpy(s.nets[i].pass, o->nets[i].pass, sizeof(s.nets[i].pass));
+                s.nets[i].hidden = o->nets[i].hidden;
+            }
+            ESP_LOGI(TAG, "network list migrated from v1");
+        }
     }
     nvs_close(h);
     ESP_LOGI(TAG, "%u known network(s)", s.count);
@@ -96,8 +118,12 @@ esp_err_t netlist_add(const net_t *n, int *index_out)
             return ESP_ERR_NO_MEM;
         }
         i = s.count++;
+        s.nets[i] = *n;
+    } else {
+        uint8_t trusted = s.nets[i].trusted;   /* re-adding (new password) keeps trust */
+        s.nets[i] = *n;
+        s.nets[i].trusted = trusted;
     }
-    s.nets[i] = *n;
     e = save_locked();
     unlock();
     if (index_out) *index_out = i;
@@ -148,4 +174,27 @@ esp_err_t netlist_clear(void)
     e = save_locked();
     unlock();
     return e;
+}
+
+esp_err_t netlist_set_trusted(int i, bool trusted)
+{
+    esp_err_t e;
+    lock();
+    if (i < 0 || i >= s.count) {
+        unlock();
+        return ESP_ERR_INVALID_ARG;
+    }
+    s.nets[i].trusted = trusted ? 1 : 0;
+    e = save_locked();
+    unlock();
+    return e;
+}
+
+bool netlist_is_trusted(const char *ssid)
+{
+    lock();
+    int i = find_locked(ssid);
+    bool t = i >= 0 && s.nets[i].trusted;
+    unlock();
+    return t;
 }
