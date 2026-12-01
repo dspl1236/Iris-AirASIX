@@ -5,7 +5,7 @@
 <p align="center"><b>Wi-Fi to USB-Ethernet for QNX head units.</b></p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.1.0-6366f1">
+  <img alt="version" src="https://img.shields.io/badge/version-0.2.0-6366f1">
   <img alt="ESP-IDF" src="https://img.shields.io/badge/ESP--IDF-v5.4.2-0ea5e9">
   <img alt="target" src="https://img.shields.io/badge/target-ESP32--S3-14b8a6">
   <img alt="status" src="https://img.shields.io/badge/Porsche%20PCM%203.1-online%20in%20the%20car-14b8a6">

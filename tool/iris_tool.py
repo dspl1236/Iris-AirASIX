@@ -20,7 +20,7 @@ import serial
 import serial.tools.list_ports
 
 APP = "Iris Tool"
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.2.0"
 BAUD = 115200
 STATUS_POLL_MS = 3000
 

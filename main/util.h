@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#define IRIS_VERSION "0.1.0"
+#define IRIS_VERSION "0.2.0"
 
 void util_init(void);
 int64_t now_ms(void);

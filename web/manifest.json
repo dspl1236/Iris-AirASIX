@@ -1,9 +1,9 @@
 {
   "name": "Iris-AirASIX",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "new_install_prompt_erase": true,
   "builds": [
-    { "chipFamily": "ESP32-S3", "parts": [{"path":"firmware/iris-esp32s3-bootloader.bin?v=84fd99380ad5","offset":0},{"path":"firmware/iris-esp32s3-iris.bin?v=742e3474054a","offset":65536},{"path":"firmware/iris-esp32s3-partition-table.bin?v=7f00b6c042a8","offset":32768}] },
-    { "chipFamily": "ESP32", "parts": [{"path":"firmware/iris-esp32-bootloader.bin?v=5bfa1f37439b","offset":4096},{"path":"firmware/iris-esp32-iris.bin?v=560f917fc4ba","offset":65536},{"path":"firmware/iris-esp32-partition-table.bin?v=7f00b6c042a8","offset":32768}] }
+    { "chipFamily": "ESP32-S3", "parts": [{"path":"firmware/iris-esp32s3-bootloader.bin?v=84fd99380ad5","offset":0},{"path":"firmware/iris-esp32s3-iris.bin?v=8240ca1b4685","offset":65536},{"path":"firmware/iris-esp32s3-partition-table.bin?v=7f00b6c042a8","offset":32768}] },
+    { "chipFamily": "ESP32", "parts": [{"path":"firmware/iris-esp32-bootloader.bin?v=5bfa1f37439b","offset":4096},{"path":"firmware/iris-esp32-iris.bin?v=71bd5a9fc7ac","offset":65536},{"path":"firmware/iris-esp32-partition-table.bin?v=7f00b6c042a8","offset":32768}] }
   ]
 }
