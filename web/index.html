@@ -47,8 +47,10 @@ Phones, Firefox and Safari can't talk to USB serial ports. <span id="browserok">
 <div class="card step"><div class="num">3</div><div>
   <h3>Restart it</h3>
   <p>When it says installation complete, close the dialog. Unplug the dongle, then plug it back in
-    <b>without</b> holding BOOT. (The "Logs &amp; console" option has nothing to show on an S3: its USB
-    is the network adapter now.)</p>
+    <b>without</b> holding BOOT.</p>
+  <p class="mute">If you open "Logs &amp; console" and see <code>waiting for download</code>: that's normal on an
+    ESP32-S3. The installer's reset leaves it in install mode; unplugging and plugging back in starts Iris.
+    After that the log stays empty: the S3's USB port is the network adapter, not a console.</p>
 </div></div>
 
 <div class="card step"><div class="num">4</div><div>
