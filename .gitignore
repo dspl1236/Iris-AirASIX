@@ -6,3 +6,5 @@ dependencies.lock
 __pycache__/
 out/
 managed_components/
+web/firmware/
+web/manifest.json

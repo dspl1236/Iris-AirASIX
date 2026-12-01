@@ -1,0 +1,35 @@
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b2130;--mute:#5d6778;--line:#e2e6ec;--acc:#4f46e5;--acc2:#0ea5e9;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--code:#eef0f4}
+@media(prefers-color-scheme:dark){:root{--bg:#10131a;--card:#181d27;--ink:#e6e9ef;--mute:#9aa3b2;--line:#283041;--acc:#818cf8;--acc2:#38bdf8;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--code:#222a37}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.bar{max-width:760px;margin:0 auto;padding:14px 18px;display:flex;align-items:center;gap:12px}
+.bar img{width:34px;height:34px}
+.bar b{font-size:18px}
+.bar nav{margin-left:auto;display:flex;gap:16px;font-size:15px}
+a{color:var(--acc)}
+main{max-width:760px;margin:0 auto;padding:8px 18px 40px}
+h1{font-size:28px;margin:26px 0 6px;line-height:1.2}
+h2{font-size:20px;margin:34px 0 8px}
+h3{font-size:16px;margin:22px 0 6px}
+.lead{color:var(--mute);font-size:17px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin:14px 0}
+.step{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}
+.num{width:30px;height:30px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:grid;place-items:center;font-size:15px}
+.step h3{margin:3px 0 6px}
+.step p,.step ul{margin:6px 0}
+code,kbd{font:14px ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:5px}
+kbd{border:1px solid var(--line);border-bottom-width:2px}
+.note{border-left:4px solid var(--warn);background:var(--card);padding:10px 14px;border-radius:6px;margin:14px 0}
+.note.ok{border-left-color:var(--ok)}
+.mute{color:var(--mute);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;border-top:0}
+esp-web-install-button button.go,.btn{font:600 16px system-ui,sans-serif;padding:12px 22px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.ver{display:inline-block;font-size:13px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute);margin-left:6px}
+.toc{columns:2;font-size:15px;padding-left:18px}
+@media(max-width:560px){.toc{columns:1}.bar nav{gap:10px;font-size:14px}h1{font-size:24px}}
+@media print{header nav,.noprint{display:none}body{background:#fff}.card{border-color:#ccc}}

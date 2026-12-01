@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iris user guide</title>
+<link rel="icon" href="iris-mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="bar"><img src="iris-mark.svg" alt=""><b>Iris-AirASIX</b>
+  <nav><a href="index.html">Install</a><a href="guide.html">User guide</a></nav></div></header>
+<main>
+<h1>Iris user guide</h1>
+<p class="lead">Iris is a small USB dongle that gets an older car head unit online. The head unit sees a
+plain USB network adapter; Iris joins your phone's hotspot or your home Wi-Fi and passes the traffic through.</p>
+
+<div class="note"><b>Status:</b> Iris works as a USB network adapter on a PC. It has not been tested in a car yet,
+so treat the in-car steps as a preview.</div>
+
+<ul class="toc">
+  <li><a href="#what">What you need</a></li>
+  <li><a href="#setup">First setup (phone)</a></li>
+  <li><a href="#car">Putting it in the car</a></li>
+  <li><a href="#daily">Day to day</a></li>
+  <li><a href="#page">The setup page</a></li>
+  <li><a href="#remote">Reaching the head unit from home</a></li>
+  <li><a href="#button">The BOOT button</a></li>
+  <li><a href="#update">Updating the firmware</a></li>
+  <li><a href="#trouble">Troubleshooting</a></li>
+  <li><a href="#safety">Security notes</a></li>
+</ul>
+
+<h2 id="what">What you need</h2>
+<ul>
+  <li>An Iris dongle (an ESP32-S3 board running Iris; to make one, see <a href="index.html">Install</a>).</li>
+  <li>A supported head unit:
+    <table>
+      <tr><th>Head unit</th><th>What it needs</th></tr>
+      <tr><td>Audi MMI 3G / 3G+</td><td>LAN mode, set up with the MMI3G-Toolkit USB network module (<i>lte</i> mode for the car's
+        online services, <i>dhcp</i> mode for network access only)</td></tr>
+      <tr><td>Porsche PCM 3.1</td><td>The PCM-Forge "USB Ethernet" module</td></tr>
+      <tr><td>VW RNS-850 and other Harman QNX units</td><td>Same driver; untested</td></tr>
+    </table></li>
+  <li>Something for Iris to connect to: your phone's hotspot on the road, your home Wi-Fi in the driveway.</li>
+</ul>
+
+<h2 id="setup">First setup (phone)</h2>
+<p>Do this on the bench or in the car; any USB power works (a phone charger is fine).</p>
+<div class="card step"><div class="num">1</div><div>
+  <h3>Power it up</h3><p>Plug the dongle into USB power. A new Iris opens a Wi-Fi network called <b>Iris-Setup-XXXX</b> (XXXX is different on every dongle).</p></div></div>
+<div class="card step"><div class="num">2</div><div>
+  <h3>Join Iris-Setup-XXXX</h3><p>On your phone, pick it in the Wi-Fi list. It has no password. The phone shows a
+  "Sign in to network" page by itself. If it doesn't, open a browser and go to <code>http://192.168.4.1</code>.</p>
+  <p class="mute">Your phone may say "no internet": that's expected, this network is only for setup. Keep it connected anyway.</p></div></div>
+<div class="card step"><div class="num">3</div><div>
+  <h3>Log in</h3><p>User <b>Iris</b>, password <b>Iris</b>.</p></div></div>
+<div class="card step"><div class="num">4</div><div>
+  <h3>Add your networks</h3><p>Under <b>Add a network</b>, tap <b>Scan</b>, tap a network, type its password, <b>Save network</b>. Add:</p>
+  <ul><li>your <b>phone's hotspot</b> (turn the hotspot on first so it shows up in the scan), and</li>
+  <li>your <b>home Wi-Fi</b>. Tick <b>Trusted</b> if you want to reach the head unit from home (see <a href="#remote">below</a>).</li></ul>
+  <p>Put them in the order you want with ↑ ↓: Iris uses the highest one it can see.</p></div></div>
+<div class="card step"><div class="num">5</div><div>
+  <h3>Change the login</h3><p>Under <b>Login</b>, type the current password (<b>Iris</b>) and a new one. Everybody knows the default.</p></div></div>
+<div class="card step"><div class="num">6</div><div>
+  <h3>Close the setup network</h3><p>Tap <b>Close it now</b> under Setup hotspot, or just leave: it closes by itself a minute after
+  your phone disconnects, once Iris is on one of your networks.</p></div></div>
+
+<h2 id="car">Putting it in the car</h2>
+<ol>
+  <li>Get the head unit ready (the module from the table above). Do this once.</li>
+  <li>Plug Iris into the head unit's USB port.</li>
+  <li>Turn on your phone's hotspot. Iris joins it within a few seconds of seeing it, and the head unit gets online.</li>
+</ol>
+<p>Where to put it: the Wi-Fi antenna is small, so keep the dongle out of metal pockets and away from the floor
+if you can. A USB extension cable into the glovebox or armrest is fine.</p>
+
+<h2 id="daily">Day to day</h2>
+<ul>
+  <li><b>No buttons to press.</b> Start the car, turn on your hotspot (some phones can be set to do this automatically when they
+    connect to the car's Bluetooth), and Iris connects.</li>
+  <li><b>Switching networks:</b> pull into the driveway and Iris moves up to your home Wi-Fi when it's strong enough. Drive off and it
+    falls back to the hotspot. The head unit doesn't notice the switch.</li>
+  <li><b>No internet:</b> if a network connects but has no internet, Iris tries another saved one, if there is one.</li>
+  <li><b>Phone hotspots that start late:</b> Iris looks every few seconds for the first minute, then every 15 seconds.</li>
+</ul>
+
+<h2 id="page">The setup page</h2>
+<p>You can open it three ways:</p>
+<table>
+  <tr><th>From</th><th>Address</th></tr>
+  <tr><td>The Iris-Setup network (phone)</td><td><code>http://192.168.4.1</code></td></tr>
+  <tr><td>A trusted home network</td><td><code>http://</code><i>Iris's address</i> (shown on the page under Status, or in your router's device list)</td></tr>
+  <tr><td>A laptop plugged into Iris by USB</td><td><code>http://10.42.0.1</code></td></tr>
+</table>
+<p>On any other network (a friend's Wi-Fi, a hotel), the page refuses to open.</p>
+<p><b>When the Iris-Setup network appears by itself:</b> when no networks are saved, or when Iris hasn't found any of
+its networks for 2 minutes (you can change this under Settings; 0 turns it off). So if you're somewhere new, wait two minutes and it shows up.</p>
+<p><b>What's on the page:</b></p>
+<ul>
+  <li><b>Status:</b> network, signal, whether the head unit is plugged in.</li>
+  <li><b>Saved networks:</b> order (↑ ↓), Trust/Untrust, <b>Use</b> (connect now and stay until it drops), × to forget.</li>
+  <li><b>Settings</b> and <b>Login</b>.</li>
+</ul>
+
+<h2 id="remote">Reaching the head unit from home</h2>
+<p>For people who work on their head unit: when the car is parked on a network you marked <b>Trusted</b>, Iris passes
+connections on port 23 (telnet) to the head unit. From a computer at home:</p>
+<p><code>telnet </code><i>Iris's address</i></p>
+<ul>
+  <li>The head unit needs its own telnet server running; Iris only passes the connection on.</li>
+  <li>More ports: Settings → <i>Ports forwarded to the head unit</i>, e.g. <code>23,21</code>.</li>
+  <li>On networks that aren't trusted, nothing can reach the head unit through Iris.</li>
+  <li>Tip: give Iris a fixed address in your router's DHCP settings so it's always the same.</li>
+</ul>
+
+<h2 id="button">The BOOT button</h2>
+<table>
+  <tr><th>Do this</th><th>What happens</th></tr>
+  <tr><td>Press once</td><td>The Iris-Setup network opens for 15 minutes</td></tr>
+  <tr><td>Hold 10 seconds</td><td><b>Factory reset:</b> saved networks, settings and login go back to new (login Iris / Iris)</td></tr>
+  <tr><td>Hold while plugging in</td><td>Install mode, for <a href="#update">updating the firmware</a></td></tr>
+</table>
+
+<h2 id="update">Updating the firmware</h2>
+<ol>
+  <li>Take the dongle out of the car and plug it into a computer while holding <kbd>BOOT</kbd>.</li>
+  <li>Open the <a href="index.html">Install</a> page in Chrome or Edge and click <b>Connect and install</b>.</li>
+  <li>Leave <b>Erase device</b> unticked: your networks, settings and login are kept.</li>
+  <li>Unplug and plug back in.</li>
+</ol>
+
+<h2 id="trouble">Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>Try</th></tr>
+  <tr><td>I can't see Iris-Setup-XXXX</td><td>If networks are saved and one is in range, it stays closed: press BOOT once. Otherwise wait 2 minutes. Get closer: the antenna is small.</td></tr>
+  <tr><td>The sign-in page doesn't pop up</td><td>Open a browser and go to <code>http://192.168.4.1</code> (type the <code>http://</code>). Turn off mobile data for a moment if the phone keeps leaving the network.</td></tr>
+  <tr><td>"Too many tries, wait…"</td><td>Five wrong passwords lock the login for 30 seconds (longer each time). Wait it out.</td></tr>
+  <tr><td>Forgot the password</td><td>Hold BOOT for 10 seconds (factory reset), then set it up again.</td></tr>
+  <tr><td>Status shows "looking for a saved network"</td><td>Is the hotspot on? Is the password right? Delete the network and add it again. Very weak networks are ignored.</td></tr>
+  <tr><td>"connected, no internet"</td><td>The hotspot has no data (phone signal, data plan). Iris switches to another saved network if one is in range.</td></tr>
+  <tr><td>Head unit shows "not connected"</td><td>Check the head unit has the module from <a href="#what">What you need</a> and that Iris is in the right USB port.</td></tr>
+  <tr><td>Slow</td><td>Iris tops out around 7 Mbit/s (the head unit's USB speed). Below that, the dongle may be too far from the phone or in a metal pocket.</td></tr>
+</table>
+
+<h2 id="safety">Security notes</h2>
+<ul>
+  <li><b>Change the default login</b> (Iris / Iris) right away. The page reminds you until you do.</li>
+  <li>The Iris-Setup network is open (no password) and only appears when needed. To give it a password: Settings → <i>Setup hotspot password</i>.</li>
+  <li>Only mark <b>your own</b> networks as Trusted.</li>
+  <li>Wi-Fi passwords are stored on the dongle. If you sell or give it away, factory reset it first.</li>
+</ul>
+<p class="mute">Iris-AirASIX firmware <span id="ver"></span></p>
+</main>
+<script>fetch('manifest.json').then(r=>r.json()).then(m=>{document.getElementById('ver').textContent='v'+m.version}).catch(()=>{});</script>
+</body>
+</html>

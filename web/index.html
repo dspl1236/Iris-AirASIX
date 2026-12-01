@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Iris firmware</title>
+<link rel="icon" href="iris-mark.svg">
+<link rel="stylesheet" href="style.css">
+<!-- ESP Web Tools (Web Serial + esptool-js), pinned major version -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+</head>
+<body>
+<header><div class="bar"><img src="iris-mark.svg" alt=""><b>Iris-AirASIX</b>
+  <nav><a href="index.html">Install</a><a href="guide.html">User guide</a></nav></div></header>
+<main>
+<h1>Install or update the firmware <span class="ver" id="ver"></span></h1>
+<p class="lead">Flash Iris onto an ESP32-S3 straight from this page. Nothing to download or install.</p>
+
+<div class="note"><b>You need Chrome or Edge on a computer</b> (Windows, macOS, Linux or ChromeOS) and a USB <i>data</i> cable.
+Phones, Firefox and Safari can't talk to USB serial ports. <span id="browserok"></span></div>
+
+<div class="card step"><div class="num">1</div><div>
+  <h3>Put the dongle in install mode</h3>
+  <p>Hold the <kbd>BOOT</kbd> button, plug the dongle into the computer, then let go.</p>
+  <ul>
+    <li><b>Brand-new board:</b> often works without the button, but holding it never hurts.</li>
+    <li><b>Already running Iris:</b> you need the button. Its USB port is a network adapter now, not a
+      serial port. With the desktop tool connected over the network you can send <code>flashmode</code> instead.</li>
+  </ul>
+  <p class="mute">On Windows the board shows up as "USB JTAG/serial debug unit" (ESP32-S3) or as a CP210x / CH340 port (classic ESP32 boards).</p>
+</div></div>
+
+<div class="card step"><div class="num">2</div><div>
+  <h3>Install</h3>
+  <p>Click the button, pick the port from step 1, then <b>Install Iris</b>. It takes about a minute.</p>
+  <p>
+    <esp-web-install-button manifest="manifest.json" id="inst">
+      <button slot="activate" class="go">Connect and install</button>
+      <span slot="unsupported"><b>This browser can't flash.</b> Open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed"><b>Flashing needs a secure page.</b> Open it over https:// (or from localhost).</span>
+    </esp-web-install-button>
+  </p>
+  <p><b>Erase device?</b> Leave it <b>unticked</b> to update: your saved networks, settings and login stay.
+    Tick it only to start over from blank.</p>
+</div></div>
+
+<div class="card step"><div class="num">3</div><div>
+  <h3>Restart it</h3>
+  <p>When it says installation complete, close the dialog. Unplug the dongle, then plug it back in
+    <b>without</b> holding BOOT. (The "Logs &amp; console" option has nothing to show on an S3: its USB
+    is the network adapter now.)</p>
+</div></div>
+
+<div class="card step"><div class="num">4</div><div>
+  <h3>Set it up from your phone</h3>
+  <p>A new dongle opens a Wi-Fi network called <b>Iris-Setup-XXXX</b>. Join it. The setup page pops up by itself
+    (if it doesn't, open <code>http://192.168.4.1</code>). Log in with <b>Iris</b> / <b>Iris</b>.</p>
+  <p><a href="guide.html#setup">Full setup steps in the user guide →</a></p>
+</div></div>
+
+<h2>Which boards</h2>
+<table>
+  <tr><th>Board</th><th>What you get</th></tr>
+  <tr><td>ESP32-S3 with its native USB port (e.g. S3 Super Mini, XIAO ESP32S3)</td><td>The dongle: a USB network adapter for the head unit, with Wi-Fi to the internet</td></tr>
+  <tr><td>Classic ESP32 dev board</td><td>Bench test only (no USB device port): it makes a test Wi-Fi network called <code>IRIS-TEST</code> in place of the car</td></tr>
+</table>
+<p class="mute">The installer detects the chip and picks the right firmware.</p>
+
+<h2>If it doesn't work</h2>
+<table>
+  <tr><th>Problem</th><th>Try</th></tr>
+  <tr><td>No port in the list</td><td>Different cable (many are charge-only). Hold BOOT while plugging in. On Windows check Device Manager → Ports.</td></tr>
+  <tr><td>"Failed to initialize" or it stops early</td><td>Unplug, hold BOOT, plug back in, try again. Close any other program using the port (the desktop tool, Arduino, a serial monitor).</td></tr>
+  <tr><td>Installed, but no Iris-Setup network</td><td>Unplug and plug back in without BOOT. If networks are already saved and one is in range, the setup network stays off: press BOOT once to open it for 15 minutes.</td></tr>
+</table>
+<p class="mute">Firmware files: <a href="manifest.json">manifest.json</a>. To flash by hand:
+  <code>esptool --chip esp32s3 write-flash 0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 iris.bin</code></p>
+</main>
+<script>
+fetch('manifest.json').then(r=>r.json()).then(m=>{document.getElementById('ver').textContent='v'+m.version}).catch(()=>{});
+document.getElementById('browserok').textContent=('serial' in navigator)?'This browser is fine.':'';
+</script>
+</body>
+</html>

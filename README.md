@@ -85,6 +85,21 @@ AX88772 (`usb_eth 1`), so there is no USB console. To reflash, send `flashmode` 
 console: the board reboots into ROM download mode, a COM port appears, and esptool flashes it
 with `--before no-reset`.
 
+## Web flasher and user guide
+
+`web/` is a static site: `index.html` flashes Iris from Chrome or Edge using
+[ESP Web Tools](https://esphome.github.io/esp-web-tools/) (Web Serial; loaded from unpkg), and
+`guide.html` is the end-user guide (setup from a phone, car install, BOOT button, troubleshooting).
+
+    tool/build_web.sh            # in WSL: build both targets, stage web/firmware + web/manifest.json
+    tool/build_web.sh --no-build # stage the last builds
+    python -m http.server 8765 --directory web   # Web Serial needs https or localhost
+
+The manifest lists each image as three parts at their own offsets (bootloader, partition table, app)
+rather than one merged file: a merged image fills the NVS gap with 0xFF and would wipe the saved
+networks and login on every update. `web/firmware/` and `web/manifest.json` are generated (git-ignored).
+The installer picks the build by chip: ESP32-S3 = the dongle, classic ESP32 = the `IRIS-TEST` bench build.
+
 ## Setup and admin page
 
 A blank dongle opens a Wi-Fi hotspot called **`Iris-Setup-XXXX`** (the end of its MAC). It's open
@@ -155,5 +170,6 @@ Passwords are write-only over the protocol, but they are stored in plain text in
 
     main/      firmware (AX88772 emulation, Wi-Fi manager, NAT/DHCP car side, serial + TCP console,
                setup hotspot + captive DNS (portal.c), admin web page (web.c, www/index.html))
-    tool/      desktop tool (Tkinter)
+    tool/      desktop tool (Tkinter), build_web.sh
+    web/       web flasher (index.html) + user guide (guide.html)
     assets/    logo and icons; regenerate the SVGs with `python assets/gen_logo.py`
