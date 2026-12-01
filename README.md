@@ -8,7 +8,7 @@
   <img alt="version" src="https://img.shields.io/badge/version-0.1.0-6366f1">
   <img alt="ESP-IDF" src="https://img.shields.io/badge/ESP--IDF-v5.4.2-0ea5e9">
   <img alt="target" src="https://img.shields.io/badge/target-ESP32--S3-14b8a6">
-  <img alt="status" src="https://img.shields.io/badge/USB%20emulation-working%20on%20Windows-14b8a6">
+  <img alt="status" src="https://img.shields.io/badge/Porsche%20PCM%203.1-online%20in%20the%20car-14b8a6">
 </p>
 
 <p align="center">
@@ -38,7 +38,8 @@ stock ASIX driver picks it up, so nothing on the unit needs patching.
 | Desktop tool: networks, settings, flashing | ✅ working |
 | USB AX88772 emulation (ESP32-S3) | ✅ Windows inbox driver: DHCP, NAT, internet; 7.5 Mbit/s down / 5.5 up, 0 errors |
 | Phone setup: hotspot `Iris-Setup-XXXX` + admin page with login | ✅ working (S3; tested from a Linux Wi-Fi client, not a phone yet) |
-| In-car test (MMI 3G+, PCM 3.1) | ⏳ not run on a head unit yet |
+| Porsche PCM 3.1 in the car (958.2 Cayenne) | ✅ online: ping 1.1.1.1 18 ms, HTTP OK, ~4 Mbit/s to the LAN (2026-12-01) |
+| Audi MMI 3G+ / RNS-850 in the car | ⏳ not run yet |
 
 ## Supported head units
 
