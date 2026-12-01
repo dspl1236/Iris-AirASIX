@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdlib.h>
+#include <strings.h>
 #include "settings.h"
 #include "util.h"
 #include "nvs.h"
@@ -8,6 +9,7 @@
 #include "esp_wifi.h"
 #include "sdkconfig.h"
 #include "carside.h"
+#include "web.h"
 
 static const char *TAG = "settings";
 static const char *NS = "iris";
@@ -40,6 +42,9 @@ static void defaults(settings_t *c)
 #endif
     strcpy(c->fwd_ports, "23");
     strcpy(c->fwd_host, "10.42.0.2");
+    strcpy(c->admin_user, ADMIN_DEFAULT_USER);
+    strcpy(c->admin_pass, ADMIN_DEFAULT_PASS);
+    c->setup_auto_s = 120;
     strcpy(c->test_ap_ssid, "IRIS-TEST");
     strcpy(c->test_ap_pass, "iris-test");
 }
@@ -65,6 +70,12 @@ void settings_load(void)
         if (tmp.version < 4) {
             strcpy(g_cfg.fwd_ports, def.fwd_ports);
             strcpy(g_cfg.fwd_host, def.fwd_host);
+        }
+        if (tmp.version < 5) {
+            strcpy(g_cfg.admin_user, def.admin_user);
+            strcpy(g_cfg.admin_pass, def.admin_pass);
+            g_cfg.setup_auto_s = def.setup_auto_s;
+            g_cfg.setup_pass[0] = 0;
         }
         g_cfg.version = SETTINGS_VERSION;
     } else {
@@ -173,6 +184,32 @@ bool settings_set(const char *key, const char *val, bool *reboot, char *err, siz
         g_cfg.console_lan = x;   /* checked per connection: live */
         goto save;
     }
+    if (strcmp(key, "admin_user") == 0) {
+        size_t n = strlen(val);
+        if (n < 1 || n > 16) { snprintf(err, errlen, "admin_user must be 1..16 bytes"); return false; }
+        strcpy(g_cfg.admin_user, val);
+        web_drop_sessions();
+        goto save;
+    }
+    if (strcmp(key, "admin_pass") == 0) {
+        size_t n = strlen(val);
+        if (n < 4 || n > 32) { snprintf(err, errlen, "admin_pass must be 4..32 bytes"); return false; }
+        strcpy(g_cfg.admin_pass, val);
+        web_drop_sessions();
+        goto save;
+    }
+    if (strcmp(key, "setup_auto") == 0) {
+        if (!parse_int(val, 0, 3600, &x)) { snprintf(err, errlen, "setup_auto is 0..3600 s (0 = only when no networks saved, or BOOT)"); return false; }
+        g_cfg.setup_auto_s = x;   /* read by the portal task: live */
+        goto save;
+    }
+    if (strcmp(key, "setup_pass") == 0) {
+        size_t n = strlen(val);
+        if (!strcmp(val, "none")) n = 0, val = "";
+        if (n != 0 && (n < 8 || n > 63)) { snprintf(err, errlen, "setup_pass must be 'none' or 8..63"); return false; }
+        strcpy(g_cfg.setup_pass, val);   /* applies the next time the hotspot starts */
+        goto save;
+    }
     if (strcmp(key, "usb_eth") == 0) {
         if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "usb_eth must be 0 or 1"); return false; }
         g_cfg.usb_eth = x;
@@ -221,5 +258,15 @@ void settings_print_json(FILE *f)
             g_cfg.usb_eth, g_cfg.tx_power, g_cfg.console_lan);
     fprintf(f, ",\"fwd_ports\":"); json_str(f, g_cfg.fwd_ports[0] ? g_cfg.fwd_ports : "none");
     fprintf(f, ",\"fwd_host\":"); json_str(f, g_cfg.fwd_host);
+    /* passwords are write-only */
+    fprintf(f, ",\"admin_user\":"); json_str(f, g_cfg.admin_user);
+    fprintf(f, ",\"admin_default\":%s,\"setup_auto\":%u,\"setup_open\":%s",
+            settings_admin_is_default() ? "true" : "false", g_cfg.setup_auto_s,
+            g_cfg.setup_pass[0] ? "false" : "true");
     fprintf(f, "}");
+}
+
+bool settings_admin_is_default(void)
+{
+    return strcasecmp(g_cfg.admin_user, ADMIN_DEFAULT_USER) == 0 && strcmp(g_cfg.admin_pass, ADMIN_DEFAULT_PASS) == 0;
 }

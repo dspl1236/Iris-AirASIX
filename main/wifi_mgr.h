@@ -13,3 +13,8 @@ void wifi_mgr_kick(void);          /* netlist/settings changed */
 void wifi_mgr_request_scan(void);  /* mgr prints an @{"cmd":"scan"...} response */
 void wifi_mgr_force(int idx);      /* connect to entry idx now; no roaming until it drops */
 void wifi_mgr_status_json(FILE *f);
+/* JSON fragment "age":s,"aps":[...] from the last scan (any scan, ours or requested). */
+void wifi_mgr_scan_json(FILE *f);
+/* How long the manager has been searching without a connection (0 = connected/connecting). */
+#include <stdint.h>
+int64_t wifi_mgr_search_ms(void);

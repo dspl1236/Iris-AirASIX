@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 
-#define SETTINGS_VERSION 4
+#define SETTINGS_VERSION 5
 
 typedef struct {
     uint16_t version;
@@ -31,6 +31,11 @@ typedef struct {
     /* v4 */
     char     fwd_ports[48];     /* TCP ports forwarded to fwd_host on trusted networks, "23,21"; "" = none */
     char     fwd_host[16];      /* the head unit on the car side (first DHCP lease) */
+    /* v5 */
+    char     admin_user[17];    /* web admin login (user name is case-insensitive) */
+    char     admin_pass[33];
+    uint16_t setup_auto_s;      /* setup hotspot comes up after this long with no saved network found; 0 = only when the list is empty or BOOT is pressed */
+    char     setup_pass[65];    /* setup hotspot WPA2 key; "" = open */
 } settings_t;
 
 extern settings_t g_cfg;
@@ -41,3 +46,7 @@ esp_err_t settings_reset(void);
 /* Returns true on success; *reboot set if the change only applies after reboot. */
 bool settings_set(const char *key, const char *val, bool *reboot, char *err, size_t errlen);
 void settings_print_json(FILE *f);
+#define ADMIN_DEFAULT_USER "Iris"
+#define ADMIN_DEFAULT_PASS "Iris"
+/* Still the printed-on-the-label Iris/Iris login. */
+bool settings_admin_is_default(void);

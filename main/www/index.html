@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iris setup</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mute:#667085;--line:#e3e6ec;--acc:#2f6fdb;--ok:#18864b;--warn:#b54708;--bad:#c4320a}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1b2029;--ink:#e7eaf0;--mute:#98a2b3;--line:#2b3240;--acc:#6b9cff;--ok:#47cd89;--warn:#fdb022;--bad:#f97066}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;flex:1}
+.eye{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 50% 50%,var(--ink) 0 22%,var(--acc) 23% 55%,transparent 56%),var(--line)}
+main{max-width:620px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+.card h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:0 0 10px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+.kv div:nth-child(odd){color:var(--mute)}
+label{display:block;margin:10px 0 4px;color:var(--mute);font-size:13px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=checkbox]{width:auto;margin-right:6px}
+.chk{display:flex;align-items:center;color:var(--ink);font-size:15px}
+button{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.sm{padding:5px 9px;font-size:13px}
+button.danger{color:var(--bad)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mute)}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.note{padding:10px 12px;border-radius:8px;border:1px solid var(--warn);color:var(--warn);margin:12px 0}
+.err{color:var(--bad);min-height:1.4em;margin-top:8px}
+.mute{color:var(--mute);font-size:13px}
+.hide{display:none}
+#login{max-width:360px;margin:40px auto}
+.scan .row{cursor:pointer}
+a{color:var(--acc)}
+@media(max-width:520px){#nets .row{flex-wrap:wrap}#nets .grow{flex:1 1 100%;white-space:normal}}
+</style>
+</head>
+<body>
+<header><div class="eye"></div><h1>Iris</h1><span id="hdr" class="mute"></span><button id="logout" class="sm hide">Log out</button></header>
+<main>
+
+<section id="login" class="card hide">
+  <h2>Log in</h2>
+  <form id="lf">
+    <label>User name</label><input id="lu" autocomplete="username" autocapitalize="none" value="">
+    <label>Password</label><input id="lp" type="password" autocomplete="current-password">
+    <div class="btns"><button class="pri" type="submit">Log in</button></div>
+    <div id="lerr" class="err"></div>
+    <p class="mute">A new Iris logs in with <b>Iris</b> / <b>Iris</b>.</p>
+  </form>
+</section>
+
+<div id="app" class="hide">
+  <div id="defnote" class="note hide">You are using the default login Iris / Iris. Anyone near the setup hotspot knows it: change it under <a href="#acct">Login</a>.</div>
+
+  <section class="card">
+    <h2>Status</h2>
+    <div class="kv" id="st"></div>
+  </section>
+
+  <section class="card">
+    <h2>Saved networks</h2>
+    <div id="nets"></div>
+    <p class="mute">Iris joins the highest one it can see. <b>Trusted</b> = your own network: the head unit's telnet is reachable through Iris there.</p>
+  </section>
+
+  <section class="card">
+    <h2>Add a network</h2>
+    <div class="btns" style="margin-top:0"><button id="scanb" class="sm">Scan</button><span id="scanst" class="mute" style="align-self:center"></span></div>
+    <div id="scan" class="scan"></div>
+    <form id="af">
+      <label>Network name</label><input id="as" autocapitalize="none" maxlength="32">
+      <label>Password (empty for an open network)</label><input id="ap" type="password" autocomplete="off" maxlength="64">
+      <label class="chk"><input type="checkbox" id="ah">Hidden network</label>
+      <label class="chk"><input type="checkbox" id="at">Trusted (my own network)</label>
+      <div class="btns"><button class="pri" type="submit">Save network</button></div>
+      <div id="aerr" class="err"></div>
+    </form>
+  </section>
+
+  <section class="card" id="setupcard">
+    <h2>Setup hotspot</h2>
+    <div id="setup" class="kv"></div>
+    <div class="btns"><button id="setupoff" class="sm">Close it now</button><button id="setupon" class="sm">Keep it on 15 min</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <form id="sf"><div id="sets"></div>
+      <div class="btns"><button class="pri" type="submit">Save settings</button></div>
+      <div id="serr" class="err"></div>
+    </form>
+  </section>
+
+  <section class="card" id="acct">
+    <h2>Login</h2>
+    <form id="cf">
+      <label>Current password</label><input id="co" type="password" autocomplete="current-password">
+      <label>New user name (blank = keep)</label><input id="cu" autocapitalize="none" maxlength="16">
+      <label>New password (4..32)</label><input id="cp" type="password" autocomplete="new-password" maxlength="32">
+      <div class="btns"><button class="pri" type="submit">Change login</button></div>
+      <div id="cerr" class="err"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Device</h2>
+    <div class="kv" id="dev"></div>
+    <div class="btns"><button id="reboot" class="danger">Reboot</button></div>
+    <p class="mute">Factory reset: hold the BOOT button for 10 seconds (networks, settings and login go back to new).</p>
+  </section>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let timer=null, me={};
+async function get(n){const r=await fetch('/api/'+n,{cache:'no-store'});if(r.status==401){showLogin();throw 0}return r.json()}
+async function post(n,d){const r=await fetch('/api/'+n,{method:'POST',headers:{'X-Iris':'1','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(d||{})});let j={ok:false,err:'HTTP '+r.status};try{j=await r.json()}catch(e){}if(r.status==401&&n!='login'){showLogin();}return j}
+function showLogin(){clearInterval(timer);timer=null;$('#app').classList.add('hide');$('#logout').classList.add('hide');$('#login').classList.remove('hide');$('#lp').focus()}
+async function boot(){me=await (await fetch('/api/me',{cache:'no-store'})).json();$('#hdr').textContent=me.fw?('v'+me.fw):'';if(!me.auth)return showLogin();showApp()}
+function showApp(){$('#login').classList.add('hide');$('#app').classList.remove('hide');$('#logout').classList.remove('hide');$('#defnote').classList.toggle('hide',!me.default_login);refresh();loadSettings();if(!timer)timer=setInterval(refresh,3000)}
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='';const j=await post('login',{user:$('#lu').value,pass:$('#lp').value});if(!j.ok){$('#lerr').textContent=j.err;return}$('#lp').value='';boot()};
+$('#logout').onclick=async()=>{await post('logout');showLogin()};
+const stateTxt={searching:['looking for a saved network','warn'],connecting:['connecting','warn'],connected:['connected','ok'],online:['online','ok'],no_internet:['connected, no internet','bad']};
+function fmtUp(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m+' min'}
+async function refresh(){let s;try{s=await get('status')}catch(e){return}
+  const t=stateTxt[s.state]||[s.state,''];
+  $('#st').innerHTML=`<div>Wi-Fi</div><div><span class="pill ${t[1]}">${esc(t[0])}</span> ${s.ssid?esc(s.ssid):''}</div>`+
+   (s.ip?`<div>Address</div><div>${esc(s.ip)} &middot; ${s.rssi} dBm &middot; ch ${s.ch}</div>`:'')+
+   `<div>Head unit</div><div>${s.car_clients>0?'<span class="pill ok">connected</span>':s.car_clients==0?'<span class="pill">not connected</span>':'n/a'}</div>`+
+   `<div>Remote telnet</div><div>${s.fwd&&s.fwd.on?`<span class="pill ok">on</span> ${esc(s.ip)}:${s.fwd.ports.join(',')} &rarr; ${esc(s.fwd.host)}`:'<span class="pill">off</span> (only on a trusted network)'}</div>`+
+   `<div>Up</div><div>${fmtUp(s.uptime)}</div>`;
+  const n=s.nets.length;
+  $('#nets').innerHTML=n?s.nets.map(x=>`<div class="row"><div class="grow"><b>${esc(x.ssid)}</b> ${x.i==s.idx&&s.state!='searching'?'<span class="pill ok">in use</span>':''} ${x.trusted?'<span class="pill ok">trusted</span>':''} ${x.open?'<span class="pill">open</span>':''} ${x.hidden?'<span class="pill">hidden</span>':''}</div>`+
+    `<button class="sm" data-a="up" data-i="${x.i}" ${x.i==0?'disabled':''}>&uarr;</button><button class="sm" data-a="down" data-i="${x.i}" ${x.i==n-1?'disabled':''}>&darr;</button>`+
+    `<button class="sm" data-a="trust" data-i="${x.i}" data-v="${x.trusted?0:1}">${x.trusted?'Untrust':'Trust'}</button><button class="sm" data-a="use" data-i="${x.i}">Use</button><button class="sm danger" data-a="del" data-i="${x.i}">&times;</button></div>`).join(''):'<p class="mute">None yet: add your phone\'s hotspot and your home Wi-Fi below.</p>';
+  const u=s.setup;$('#setupcard').classList.toggle('hide',!u.available);
+  if(u.available)$('#setup').innerHTML=`<div>Hotspot</div><div><b>${esc(u.ssid)}</b> ${u.on?'<span class="pill ok">on</span>':'<span class="pill">off</span>'} ${u.open?'open':'password'}</div><div>Phones on it</div><div>${u.clients}</div><div>Comes up</div><div>${u.auto_s?'after '+u.auto_s+' s with no saved network found':'only when no networks are saved'}, or on a BOOT press</div>`;
+  $('#dev').innerHTML=`<div>Firmware</div><div>${esc(me.fw)} (${esc(me.target)})</div><div>You are on</div><div>${{setup:'the setup hotspot',car:'the car side',lan:'a trusted network'}[me.via]||me.via}</div>`;
+}
+$('#nets').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;let j;
+  if(a=='up')j=await post('move',{i,to:i-1});else if(a=='down')j=await post('move',{i,to:i+1});
+  else if(a=='trust'){if(b.dataset.v=='1'&&!confirm('Trust this network? While Iris is on it, anyone on it can reach the head unit\'s telnet.'))return;j=await post('trust',{i,v:b.dataset.v})}
+  else if(a=='use')j=await post('connect',{i});
+  else if(a=='del'){if(!confirm('Forget this network?'))return;j=await post('del',{i})}
+  if(j&&!j.ok)alert(j.err);refresh()};
+let scanWait=0;
+$('#scanb').onclick=async()=>{await post('scan');$('#scanst').textContent='scanning...';scanWait=Date.now();setTimeout(showScan,3500)};
+async function showScan(){let s;try{s=await get('scan')}catch(e){return}
+  if(s.age<0||(scanWait&&s.age*1000>Date.now()-scanWait+1000&&Date.now()-scanWait<12000)){setTimeout(showScan,1500);return}
+  scanWait=0;$('#scanst').textContent=s.aps.length+' found (tap one)';
+  s.aps.sort((a,b)=>b.rssi-a.rssi);
+  $('#scan').innerHTML=s.aps.map(a=>`<div class="row" data-s="${esc(a.ssid)}" data-o="${a.auth==0?1:0}"><div class="grow">${esc(a.ssid)} ${a.known>=0?'<span class="pill ok">saved</span>':''}</div><span class="mute">${a.rssi} dBm ${a.auth==0?'open':'&#128274;'}</span></div>`).join('')}
+$('#scan').onclick=e=>{const r=e.target.closest('.row');if(!r)return;$('#as').value=r.dataset.s;$('#ap').value='';$('#ap').placeholder=r.dataset.o=='1'?'open network':'';$('#ap').focus()};
+$('#af').onsubmit=async e=>{e.preventDefault();$('#aerr').textContent='';
+  if($('#at').checked&&!confirm('Trust this network? While Iris is on it, anyone on it can reach the head unit\'s telnet.'))return;
+  const j=await post('add',{ssid:$('#as').value,pass:$('#ap').value,hidden:$('#ah').checked?1:0,trusted:$('#at').checked?1:0});
+  if(!j.ok){$('#aerr').textContent=j.err;return}$('#as').value=$('#ap').value='';$('#ah').checked=$('#at').checked=false;refresh()};
+$('#setupoff').onclick=async()=>{if(me.via=='setup'&&!confirm('Your phone is on the hotspot: closing it disconnects this page.'))return;await post('setup',{on:0});setTimeout(refresh,800)};
+$('#setupon').onclick=async()=>{await post('setup',{on:1});setTimeout(refresh,800)};
+const SET=[['fwd_ports','Ports forwarded to the head unit on trusted networks','23 = telnet; e.g. 23,21; none = off'],['fwd_host','Head unit address (car side)',''],
+ ['setup_auto','Setup hotspot after (seconds with no saved network found)','0 = only when no networks are saved, or BOOT'],['setup_pass','Setup hotspot password','blank = keep; none = open; 8..63 characters'],
+ ['tx_power','Wi-Fi transmit power (quarter dBm)','60 = 15 dBm suits the S3 Super Mini; 0 = default'],['min_rssi','Ignore networks weaker than (dBm)',''],['console_lan','Admin + console on any upstream network (1) or only trusted ones (0)','']];
+let cur={};
+async function loadSettings(){let s;try{s=await get('settings')}catch(e){return}cur=s.settings;
+  $('#sets').innerHTML=SET.map(([k,l,h])=>`<label>${esc(l)}</label><input name="${k}" value="${k=='setup_pass'?'':esc(cur[k]??'')}" placeholder="${k=='setup_pass'?(cur.setup_open?'open (no password)':'set (hidden)'):''}" autocapitalize="none">${h?`<div class="mute">${esc(h)}</div>`:''}`).join('')}
+$('#sf').onsubmit=async e=>{e.preventDefault();$('#serr').textContent='';let rb=false,n=0;
+  for(const el of $('#sets').querySelectorAll('input')){const k=el.name,v=el.value.trim();if(k=='setup_pass'?!v:String(cur[k])==v)continue;
+    const j=await post('set',{key:k,val:v});if(!j.ok){$('#serr').textContent=k+': '+j.err;return}n++;rb=rb||j.reboot}
+  $('#serr').textContent=n?(rb?'Saved. Reboot to apply.':'Saved.'):'Nothing changed.';loadSettings();refresh()};
+$('#cf').onsubmit=async e=>{e.preventDefault();$('#cerr').textContent='';const j=await post('account',{old:$('#co').value,user:$('#cu').value,pass:$('#cp').value});
+  if(!j.ok){$('#cerr').textContent=j.err;return}$('#co').value=$('#cu').value=$('#cp').value='';$('#cerr').textContent='Login changed.';boot()};
+$('#reboot').onclick=async()=>{if(!confirm('Reboot Iris? The head unit loses its connection for a few seconds.'))return;await post('reboot');$('#st').innerHTML='<div>Rebooting...</div><div></div>';setTimeout(()=>location.reload(),8000)};
+boot();
+</script>
+</body>
+</html>

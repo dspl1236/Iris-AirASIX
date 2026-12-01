@@ -31,7 +31,7 @@ stock ASIX driver picks it up, so nothing on the unit needs patching.
 | NAT router + DHCP on a fixed car-side subnet | ✅ working (bench SoftAP) |
 | Desktop tool: networks, settings, flashing | ✅ working |
 | USB AX88772 emulation (ESP32-S3) | ✅ Windows inbox driver: DHCP, NAT, internet; 7.5 Mbit/s down / 5.5 up, 0 errors |
-| Phone setup page for a blank dongle | ⏳ next |
+| Phone setup: hotspot `Iris-Setup-XXXX` + admin page with login | ✅ working (S3; tested from a Linux Wi-Fi client, not a phone yet) |
 | In-car test (MMI 3G+, PCM 3.1) | ⏳ not run on a head unit yet |
 
 ## Supported head units
@@ -85,6 +85,36 @@ AX88772 (`usb_eth 1`), so there is no USB console. To reflash, send `flashmode` 
 console: the board reboots into ROM download mode, a COM port appears, and esptool flashes it
 with `--before no-reset`.
 
+## Setup and admin page
+
+A blank dongle opens a Wi-Fi hotspot called **`Iris-Setup-XXXX`** (the end of its MAC). It's open
+unless `setup_pass` is set. Join it with a phone and the "sign in to network" page pops up by itself:
+the hotspot's DNS answers every name with `192.168.4.1`, and every other URL redirects to the admin
+page. Log in with **Iris / Iris**, add your phone's hotspot and your home Wi-Fi, and change the login.
+
+The page shows status, saved networks (order, trust, use, forget), scan + add, the main settings,
+the login, and reboot.
+
+- **When the hotspot is up:**
+  - no networks are saved;
+  - no saved network has been found for `setup_auto` seconds (default 120; 0 turns this off);
+  - **BOOT** was pressed (15 min);
+  - or `setup on` was sent on the console.
+- **When it goes down:** "Close it now" on the page shuts it at once. Otherwise it stays up while a
+  phone is on it and goes down a minute after it is no longer needed. While a phone is on it, Iris
+  scans only every 30 s, because each scan leaves the hotspot's channel for about 1.5 s.
+- **Where the page answers (port 80):** the setup hotspot (`http://192.168.4.1/`), the car side
+  (`http://10.42.0.1/`), and a trusted upstream network (`http://<Iris's IP>/`). On any other
+  network it refuses.
+- **Login:**
+  - 5 wrong tries lock it for 30 s, doubling up to 8 min;
+  - sessions end after 30 min idle;
+  - changing the login logs everyone else out;
+  - a reminder shows while the login is still the default Iris / Iris.
+- **Factory reset:** hold **BOOT** for 10 s. Networks, settings and the login go back to new.
+- **Classic ESP32 bench (`test_ap 1`):** the one SoftAP is the car side, so there is no setup
+  hotspot. The admin page is at `http://10.42.0.1/` on `IRIS-TEST`.
+
 ## Consoles
 - **S3 in USB-Ethernet mode:** TCP port 2323 on `10.42.0.1`, from the PC or head unit the dongle
   is plugged into. Same protocol as serial. The upstream Wi-Fi side is refused unless
@@ -109,17 +139,21 @@ UART0, 115200 baud. One command per line, and each reply is a single `@{json}` l
     add "Home WiFi" "password"     add "Phone" "pw12345678" hidden
     list | scan | status | get | move <from> <to> | del <i> | clear
     connect <i> | trust <i> 0|1 | set <key> <value> | reboot | factory
+    setup on|off                    setup hotspot on for 15 min / closed now
     flashmode                       S3: reboot into ROM download mode
     usbstat | usbreqs | usbraw <i>  AX88772 emulation counters, control-request history, resync captures
     netstat | txpower [8..84]       lwIP counters; read or set Wi-Fi TX power
 
 Settings added for the S3: `usb_eth` (0/1, reboot), `tx_power` (quarter dBm, live), `console_lan` (0/1, live),
 `fwd_ports` (e.g. `23,21`, `none`; live), `fwd_host` (live).
+Setup and login: `setup_auto` (seconds, 0 = off; live), `setup_pass` (`none` or 8..63; next time the hotspot opens),
+`admin_user`, `admin_pass` (4..32; logs every web session out).
 
 Passwords are write-only over the protocol, but they are stored in plain text in NVS (flash encryption is a later item).
 
 ## Project layout
 
-    main/      firmware (AX88772 emulation, Wi-Fi manager, NAT/DHCP car side, serial + TCP console)
+    main/      firmware (AX88772 emulation, Wi-Fi manager, NAT/DHCP car side, serial + TCP console,
+               setup hotspot + captive DNS (portal.c), admin web page (web.c, www/index.html))
     tool/      desktop tool (Tkinter)
     assets/    logo and icons; regenerate the SVGs with `python assets/gen_logo.py`

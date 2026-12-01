@@ -14,3 +14,8 @@ CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
 # Full clock: forwarding is CPU-bound on the small packets
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# console (2) + DNS + ping + admin web server (2 + 4 clients)
+CONFIG_LWIP_MAX_SOCKETS=16
+# phone/desktop browsers send 600+ bytes of headers (431 at the 512 default)
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048

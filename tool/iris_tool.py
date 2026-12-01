@@ -49,6 +49,10 @@ SETTINGS = [
     ("console_lan", "Console on upstream Wi-Fi (0/1)", "0 = only the car side may connect (safer)"),
     ("fwd_ports", "Forwarded ports", "TCP ports to the head unit on trusted networks, e.g. 23,21; none = off"),
     ("fwd_host", "Head unit address", "Car side, normally 10.42.0.2"),
+    ("setup_auto", "Setup hotspot after (s)", "Iris-Setup-XXXX opens after this long with no saved network found; 0 = only when none saved / BOOT"),
+    ("setup_pass", "Setup hotspot password", "none = open, or 8..63 characters"),
+    ("admin_user", "Web admin user", "Login for http://192.168.4.1/ (hotspot) or http://10.42.0.1/ (car side)"),
+    ("admin_pass", "Web admin password", "4..32 characters; default Iris"),
 ]
 
 TCP_PORT = 2323

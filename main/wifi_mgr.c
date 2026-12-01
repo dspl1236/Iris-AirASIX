@@ -14,6 +14,7 @@
 #include "settings.h"
 #include "carside.h"
 #include "util.h"
+#include "portal.h"
 
 static const char *TAG = "wifimgr";
 
@@ -61,6 +62,13 @@ static int s_roam_cand = -1, s_roam_hits;
 static bool s_scan_pending;
 static int s_force_idx = -1;
 
+/* Last scan, compact, for the web page (guarded by s_mx). */
+#define SCAN_CACHE 32
+typedef struct { char ssid[33]; int8_t rssi; uint8_t ch, auth; } scan_row_t;
+static scan_row_t s_cache[SCAN_CACHE];
+static int s_ncache;
+static int64_t s_cache_at;
+
 static SemaphoreHandle_t s_ping_done;
 static volatile uint32_t s_ping_recv;
 
@@ -94,6 +102,8 @@ void wifi_mgr_status_json(FILE *f)
             netlist_count(), (long long)(now_ms() / 1000));
     fprintf(f, ",");
     carside_fwd_json(f);
+    fprintf(f, ",");
+    portal_json(f);
     unlock();
 }
 
@@ -153,6 +163,47 @@ void wifi_mgr_force(int idx)      { ev_t e = { EV_FORCE, idx };  xQueueSend(s_q,
 
 /* -------------------------------------------------------------- helpers */
 
+static int best_rec_for(const char *ssid);
+
+static void cache_scan(void)
+{
+    lock();
+    s_ncache = 0;
+    for (int i = 0; i < s_nrec && s_ncache < SCAN_CACHE; i++) {
+        const char *ss = (const char *)s_recs[i].ssid;
+        if (!ss[0] || best_rec_for(ss) != i) continue;   /* one row per SSID, strongest BSSID */
+        scan_row_t *r = &s_cache[s_ncache++];
+        strlcpy(r->ssid, ss, sizeof(r->ssid));
+        r->rssi = s_recs[i].rssi;
+        r->ch = s_recs[i].primary;
+        r->auth = s_recs[i].authmode;
+    }
+    s_cache_at = now_ms();
+    unlock();
+}
+
+void wifi_mgr_scan_json(FILE *f)
+{
+    lock();
+    fprintf(f, "\"age\":%lld,\"aps\":[", s_cache_at ? (long long)((now_ms() - s_cache_at) / 1000) : -1LL);
+    for (int i = 0; i < s_ncache; i++) {
+        fprintf(f, "%s{\"ssid\":", i ? "," : "");
+        json_str(f, s_cache[i].ssid);
+        fprintf(f, ",\"rssi\":%d,\"ch\":%d,\"auth\":%d,\"known\":%d}", s_cache[i].rssi, s_cache[i].ch,
+                s_cache[i].auth, netlist_find(s_cache[i].ssid));
+    }
+    fprintf(f, "]");
+    unlock();
+}
+
+int64_t wifi_mgr_search_ms(void)
+{
+    lock();
+    int64_t r = s_st == ST_SEARCH ? now_ms() - s_search_since : 0;
+    unlock();
+    return r;
+}
+
 static bool do_scan(void)
 {
     wifi_scan_config_t sc = {0};
@@ -169,6 +220,7 @@ static bool do_scan(void)
     uint16_t n = SCAN_MAX;
     esp_wifi_scan_get_ap_records(&n, s_recs);
     s_nrec = n;
+    cache_scan();
     return true;
 }
 
@@ -291,7 +343,9 @@ static void note_failure(int idx, int reason, int64_t now)
 
 static void go_search(int64_t now)
 {
+    lock();
     s_search_since = now;
+    unlock();
     s_next_scan = now;
     s_roam_cand = -1;
     s_roam_hits = 0;
@@ -452,8 +506,10 @@ static void step_search(int64_t now)
     if (idx >= 0) {
         start_connect(idx, rec, now);
     } else {
-        /* phone hotspots appear a while after the car starts: scan fast at first */
-        s_next_scan = now + (now - s_search_since < 60000 ? 4000 : 15000);
+        /* phone hotspots appear a while after the car starts: scan fast at first.
+         * Each scan takes the radio off the setup hotspot's channel for ~1.5 s,
+         * so while a phone is on it, scan rarely. */
+        s_next_scan = now + (portal_busy() ? 30000 : now - s_search_since < 60000 ? 4000 : 15000);
     }
 }
 
@@ -601,6 +657,7 @@ void wifi_mgr_start(void)
 
     s_sta = esp_netif_create_default_wifi_sta();
     carside_init();
+    portal_init();
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -609,6 +666,7 @@ void wifi_mgr_start(void)
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, on_evt, NULL));
     ESP_ERROR_CHECK(esp_wifi_set_mode(carside_uses_ap() ? WIFI_MODE_APSTA : WIFI_MODE_STA));
     carside_configure_wifi();
+    portal_configure_wifi();
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);   /* we're a router: latency over power */
     /* Small-antenna boards (S3 Super Mini) lose most uplink frames at the
@@ -617,4 +675,5 @@ void wifi_mgr_start(void)
     esp_log_level_set("wifi", ESP_LOG_WARN);
 
     xTaskCreate(mgr_task, "wifimgr", 6144, NULL, 5, NULL);
+    portal_start();
 }

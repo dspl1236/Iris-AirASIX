@@ -8,6 +8,7 @@
 #include "wifi_mgr.h"
 #include "console.h"
 #include "carside.h"
+#include "web.h"
 
 void app_main(void)
 {
@@ -29,4 +30,5 @@ void app_main(void)
     ESP_LOGI("iris", "Iris-AirASIX %s starting", IRIS_VERSION);
     wifi_mgr_start();
     console_start();
+    web_start();
 }

@@ -32,6 +32,7 @@
 #include "settings.h"
 #include "wifi_mgr.h"
 #include "carside.h"
+#include "portal.h"
 #include "util.h"
 
 #define LINE_MAX_LEN 256
@@ -139,7 +140,7 @@ static void dispatch(int argc, char **argv)
         out_lock();
         printf("@{\"cmd\":\"help\",\"ok\":true,\"cmds\":[\"version\",\"status\",\"list\",\"scan\",\"get\","
                "\"add\",\"del\",\"move\",\"clear\",\"connect\",\"trust\",\"set\",\"reboot\",\"factory\","
-               "\"flashmode\",\"usbstat\"]}\n");
+               "\"setup\",\"flashmode\",\"usbstat\"]}\n");
         out_unlock();
     } else if (!strcmp(c, "version")) {
         out_lock();
@@ -228,6 +229,12 @@ static void dispatch(int argc, char **argv)
         printf("@{\"cmd\":\"set\",\"ok\":true,\"reboot\":%s}\n", reboot ? "true" : "false");
         out_unlock();
         wifi_mgr_kick();
+    } else if (!strcmp(c, "setup")) {
+        /* setup on|off: setup hotspot on for 15 min, or closed now */
+        if (argc < 2 || (strcmp(argv[1], "on") && strcmp(argv[1], "off")))
+            return reply_err(c, "usage: setup on|off");
+        portal_force(strcmp(argv[1], "on") ? 0 : 900);
+        reply_ok(c);
     } else if (!strcmp(c, "reboot")) {
         reply_ok(c);
         vTaskDelay(pdMS_TO_TICKS(100));
