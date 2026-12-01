@@ -206,7 +206,7 @@ $('#af').onsubmit=async e=>{e.preventDefault();$('#aerr').textContent='';
 $('#setupoff').onclick=async()=>{if(me.via=='setup'&&!confirm('Your phone is on the hotspot: closing it disconnects this page.'))return;await post('setup',{on:0});setTimeout(refresh,800)};
 $('#setupon').onclick=async()=>{await post('setup',{on:1});setTimeout(refresh,800)};
 const SET=[['fwd_ports','Ports forwarded to the head unit on trusted networks','23 = telnet; e.g. 23,21; none = off'],['fwd_host','Head unit address (car side)',''],
- ['setup_auto','Setup hotspot after (seconds with no saved network found)','0 = only when no networks are saved, or BOOT'],['setup_pass','Setup hotspot password','blank = keep; none = open; 8..63 characters'],
+ ['setup_auto','Also open the setup hotspot after (seconds with no saved network found)','0 (default) = never by itself: only a BOOT press, or when no networks are saved'],['setup_pass','Setup hotspot password','blank = keep; none = open; 8..63 characters'],
  ['tx_power','Wi-Fi transmit power (quarter dBm)','60 = 15 dBm suits the S3 Super Mini; 0 = default'],['min_rssi','Ignore networks weaker than (dBm)',''],['console_lan','Admin + console on any upstream network (1) or only trusted ones (0)','']];
 let cur={};
 async function loadSettings(){let s;try{s=await get('settings')}catch(e){return}cur=s.settings;

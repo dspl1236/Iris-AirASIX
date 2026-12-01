@@ -44,7 +44,7 @@ static void defaults(settings_t *c)
     strcpy(c->fwd_host, "10.42.0.2");
     strcpy(c->admin_user, ADMIN_DEFAULT_USER);
     strcpy(c->admin_pass, ADMIN_DEFAULT_PASS);
-    c->setup_auto_s = 120;
+    c->setup_auto_s = 0;   /* BOOT or an empty list only: a missing hotspot on a trip must not open setup */
     strcpy(c->test_ap_ssid, "IRIS-TEST");
     strcpy(c->test_ap_pass, "iris-test");
 }
@@ -77,6 +77,9 @@ void settings_load(void)
             g_cfg.setup_auto_s = def.setup_auto_s;
             g_cfg.setup_pass[0] = 0;
         }
+        /* v6: the automatic "not found for N s" trigger became opt-in. Units that
+         * stored the old 120 s default get the new default once. */
+        if (tmp.version < 6) g_cfg.setup_auto_s = 0;
         g_cfg.version = SETTINGS_VERSION;
     } else {
         ESP_LOGI(TAG, "no stored settings, using defaults");

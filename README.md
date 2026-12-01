@@ -124,7 +124,8 @@ the login, and reboot.
 
 - **When the hotspot is up:**
   - no networks are saved;
-  - no saved network has been found for `setup_auto` seconds (default 120; 0 turns this off);
+  - optionally, no saved network has been found for `setup_auto` seconds (default **0 = off**, so a
+    phone hotspot left off on a trip never opens setup; settings v6 resets an old 120 to 0 once);
   - **BOOT** was pressed (15 min);
   - or `setup on` was sent on the console.
 - **When it goes down:** "Close it now" on the page shuts it at once. Otherwise it stays up while a

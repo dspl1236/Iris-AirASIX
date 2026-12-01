@@ -94,8 +94,9 @@ if you can. A USB extension cable into the glovebox or armrest is fine.</p>
   <tr><td>A laptop plugged into Iris by USB</td><td><code>http://10.42.0.1</code></td></tr>
 </table>
 <p>On any other network (a friend's Wi-Fi, a hotel), the page refuses to open.</p>
-<p><b>When the Iris-Setup network appears by itself:</b> when no networks are saved, or when Iris hasn't found any of
-its networks for 2 minutes (you can change this under Settings; 0 turns it off). So if you're somewhere new, wait two minutes and it shows up.</p>
+<p><b>When the Iris-Setup network appears:</b> only when you <b>press BOOT</b> (it stays up 15 minutes), or by itself
+when no networks are saved yet (a new or factory-reset Iris). It does <b>not</b> open just because your phone's hotspot is
+off on a trip. If you want that too, set a number of seconds under Settings → <i>Also open the setup hotspot after</i>.</p>
 <p><b>What's on the page:</b></p>
 <ul>
   <li><b>Status:</b> network, signal, whether the head unit is plugged in.</li>
@@ -134,7 +135,7 @@ connections on port 23 (telnet) to the head unit. From a computer at home:</p>
 <h2 id="trouble">Troubleshooting</h2>
 <table>
   <tr><th>Problem</th><th>Try</th></tr>
-  <tr><td>I can't see Iris-Setup-XXXX</td><td>If networks are saved and one is in range, it stays closed: press BOOT once. Otherwise wait 2 minutes. Get closer: the antenna is small.</td></tr>
+  <tr><td>I can't see Iris-Setup-XXXX</td><td>Press BOOT once (short press, Iris already running): it opens for 15 minutes. A new or reset Iris opens it by itself. Get closer: the antenna is small.</td></tr>
   <tr><td>The sign-in page doesn't pop up</td><td>Open a browser and go to <code>http://192.168.4.1</code> (type the <code>http://</code>). Turn off mobile data for a moment if the phone keeps leaving the network.</td></tr>
   <tr><td>"Too many tries, wait…"</td><td>Five wrong passwords lock the login for 30 seconds (longer each time). Wait it out.</td></tr>
   <tr><td>Forgot the password</td><td>Hold BOOT for 10 seconds (factory reset), then set it up again.</td></tr>

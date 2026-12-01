@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 
-#define SETTINGS_VERSION 5
+#define SETTINGS_VERSION 6
 
 typedef struct {
     uint16_t version;
@@ -34,7 +34,9 @@ typedef struct {
     /* v5 */
     char     admin_user[17];    /* web admin login (user name is case-insensitive) */
     char     admin_pass[33];
-    uint16_t setup_auto_s;      /* setup hotspot comes up after this long with no saved network found; 0 = only when the list is empty or BOOT is pressed */
+    uint16_t setup_auto_s;      /* >0: setup hotspot also comes up after this long with no saved network found.
+                                 * 0 (default since v6) = only when the list is empty or BOOT is pressed,
+                                 * so a phone hotspot left off on a trip never opens it. */
     char     setup_pass[65];    /* setup hotspot WPA2 key; "" = open */
 } settings_t;
 
