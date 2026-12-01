@@ -504,8 +504,16 @@ static void eeprom_word(uint16_t w, uint8_t out[2])
     }
 }
 
+/* Finish a host-to-device request. If the host sent a data stage, it must be
+ * read before the status stage: acking straight away leaves those bytes NAKed
+ * until the host times out. The PCM 3.1 devn-asix sends WRITE_IPG (0x12) with
+ * 3 data bytes (Windows/Linux send none), and its ax_io marks the whole device
+ * dead on one failed transfer: no RX_CTL, MII or bulk URBs ever follow. */
 static bool ack(uint8_t rhport, tusb_control_request_t const *req)
 {
+    if (req->bmRequestType_bit.direction == TUSB_DIR_OUT && req->wLength)
+        return tud_control_xfer(rhport, req, s_ctrl,
+                                req->wLength > sizeof(s_ctrl) ? sizeof(s_ctrl) : req->wLength);
     return tud_control_status(rhport, req);
 }
 
