@@ -8,7 +8,7 @@
   <img alt="version" src="https://img.shields.io/badge/version-0.1.0-6366f1">
   <img alt="ESP-IDF" src="https://img.shields.io/badge/ESP--IDF-v5.4.2-0ea5e9">
   <img alt="target" src="https://img.shields.io/badge/target-ESP32--S3-14b8a6">
-  <img alt="status" src="https://img.shields.io/badge/USB%20emulation-in%20progress-f59e0b">
+  <img alt="status" src="https://img.shields.io/badge/USB%20emulation-working%20on%20Windows-14b8a6">
 </p>
 
 ---
@@ -30,8 +30,9 @@ stock ASIX driver picks it up, so nothing on the unit needs patching.
 | Wi-Fi client: priority list, backoff, roaming, internet check | ✅ working (classic ESP32 bench) |
 | NAT router + DHCP on a fixed car-side subnet | ✅ working (bench SoftAP) |
 | Desktop tool: networks, settings, flashing | ✅ working |
-| USB AX88772 emulation (ESP32-S3) | 🚧 next, once the S3 boards are on the bench |
-| In-car test (MMI 3G+, PCM 3.1) | ⏳ after USB emulation |
+| USB AX88772 emulation (ESP32-S3) | ✅ Windows inbox driver: DHCP, NAT, internet; 7.5 Mbit/s down / 5.5 up, 0 errors |
+| Phone setup page for a blank dongle | ⏳ next |
+| In-car test (MMI 3G+, PCM 3.1) | ⏳ not run on a head unit yet |
 
 ## Supported head units
 
@@ -45,6 +46,12 @@ stock ASIX driver picks it up, so nothing on the unit needs patching.
 
 Any **ESP32-S3** board with the native USB port broken out works (full-speed USB is enough;
 the driver has no high-speed assumptions). Boards with an external antenna connector help in a car.
+
+Full-speed USB (12 Mbit/s raw) is the ceiling: about 7.5 Mbit/s down and 5.5 up through Iris.
+
+**S3 Super Mini:** its chip antenna loses about 75 % of transmitted frames at 20 dBm, silently, which
+crushes uploads. At 15 dBm or less everything gets through, so `tx_power` defaults to 60 (quarter
+dBm) on S3 builds.
 A classic ESP32 has no USB device port, so it can only run the Wi-Fi side for bench testing.
 
 ## Behaviour
@@ -62,9 +69,23 @@ A classic ESP32 has no USB device port, so it can only run the Wi-Fi side for be
 ESP-IDF v5.4.2 in WSL (`~/esp/esp-idf`):
 
     . ~/esp/esp-idf/export.sh
-    cd /mnt/d/MMI/Iris-AirASIX && idf.py -B ~/iris-build set-target esp32 build
+    cd /mnt/d/MMI/Iris-AirASIX
+    idf.py -B ~/iris-s3 -D SDKCONFIG=$HOME/iris-s3.sdkconfig -D IDF_TARGET=esp32s3 build   # the dongle
+    idf.py -B ~/iris-build set-target esp32 build                                         # classic ESP32 bench
 
-Flash from Windows using `flash_args` from the build dir: `python -m esptool --chip esp32 -p COM3 -b 921600 write-flash @flash_args`.
+Flash from Windows using `flash_args` from the build dir:
+`python -m esptool --chip esp32s3 -p COM5 -b 460800 write-flash @flash_args`.
+
+A new S3 board: hold BOOT while plugging it in, then flash. After that the USB port is the
+AX88772 (`usb_eth 1`), so there is no USB console. To reflash, send `flashmode` over the TCP
+console: the board reboots into ROM download mode, a COM port appears, and esptool flashes it
+with `--before no-reset`.
+
+## Consoles
+- **S3 in USB-Ethernet mode:** TCP port 2323 on `10.42.0.1`, from the PC or head unit the dongle
+  is plugged into. Same protocol as serial. The upstream Wi-Fi side is refused unless
+  `console_lan` is 1, because the console can add networks, factory-reset and force flashmode.
+- **Classic ESP32, or an S3 with `usb_eth 0`:** serial, below.
 
 ## Desktop tool
 `tool/iris_tool.py` is a single-file Tkinter app; install its dependencies with `pip install -r tool/requirements.txt`. It can:
@@ -74,7 +95,9 @@ Flash from Windows using `flash_args` from the build dir: `python -m esptool --c
 - **Firmware:** flash the firmware (esptool runs inside the tool, chip auto-detected, saved list kept) and factory reset.
 - **Log:** raw log plus a command box.
 
-Passwords never appear in the log. `--port COM3` connects on launch.
+Passwords never appear in the log. `--port COM3` connects on launch. For an S3 in USB-Ethernet
+mode, pick "Iris over USB Ethernet - 10.42.0.1" in the port list (or type an IP); `--port 10.42.0.1`
+works too.
 
 ## Serial protocol
 UART0, 115200 baud. One command per line, and each reply is a single `@{json}` line. See `main/console.h`.
@@ -82,11 +105,16 @@ UART0, 115200 baud. One command per line, and each reply is a single `@{json}` l
     add "Home WiFi" "password"     add "Phone" "pw12345678" hidden
     list | scan | status | get | move <from> <to> | del <i> | clear
     connect <i> | set <key> <value> | reboot | factory
+    flashmode                       S3: reboot into ROM download mode
+    usbstat | usbreqs | usbraw <i>  AX88772 emulation counters, control-request history, resync captures
+    netstat | txpower [8..84]       lwIP counters; read or set Wi-Fi TX power
+
+Settings added for the S3: `usb_eth` (0/1, reboot), `tx_power` (quarter dBm, live), `console_lan` (0/1, live).
 
 Passwords are write-only over the protocol, but they are stored in plain text in NVS (flash encryption is a later item).
 
 ## Project layout
 
-    main/      firmware (Wi-Fi manager, NAT/DHCP car side, serial console)
+    main/      firmware (AX88772 emulation, Wi-Fi manager, NAT/DHCP car side, serial + TCP console)
     tool/      desktop tool (Tkinter)
     assets/    logo and icons; regenerate the SVGs with `python assets/gen_logo.py`

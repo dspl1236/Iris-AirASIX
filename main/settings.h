@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 
-#define SETTINGS_VERSION 2
+#define SETTINGS_VERSION 3
 
 typedef struct {
     uint16_t version;
@@ -26,6 +26,8 @@ typedef struct {
     /* v2 */
     uint8_t  usb_eth;           /* S3: present the AX88772 on USB (the USB console goes away) */
     uint8_t  tx_power;          /* Wi-Fi max TX power, quarter dBm (8..84); 0 = driver default */
+    /* v3 */
+    uint8_t  console_lan;       /* 1 = TCP console also answers on the upstream Wi-Fi; 0 = car side only */
 } settings_t;
 
 extern settings_t g_cfg;

@@ -58,6 +58,7 @@ void settings_load(void)
             g_cfg.usb_eth = def.usb_eth;
             g_cfg.tx_power = def.tx_power;
         }
+        if (tmp.version < 3) g_cfg.console_lan = def.console_lan;
         g_cfg.version = SETTINGS_VERSION;
     } else {
         ESP_LOGI(TAG, "no stored settings, using defaults");
@@ -144,6 +145,11 @@ bool settings_set(const char *key, const char *val, bool *reboot, char *err, siz
         else *reboot = true;
         goto save;
     }
+    if (strcmp(key, "console_lan") == 0) {
+        if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "console_lan must be 0 or 1"); return false; }
+        g_cfg.console_lan = x;   /* checked per connection: live */
+        goto save;
+    }
     if (strcmp(key, "usb_eth") == 0) {
         if (!parse_int(val, 0, 1, &x)) { snprintf(err, errlen, "usb_eth must be 0 or 1"); return false; }
         g_cfg.usb_eth = x;
@@ -188,5 +194,6 @@ void settings_print_json(FILE *f)
     fprintf(f, ",\"dns\":"); json_str(f, g_cfg.dns);
     fprintf(f, ",\"test_ap\":%u,\"test_ap_ssid\":", g_cfg.test_ap);
     json_str(f, g_cfg.test_ap_ssid);
-    fprintf(f, ",\"usb_eth\":%u,\"tx_power\":%u}", g_cfg.usb_eth, g_cfg.tx_power);
+    fprintf(f, ",\"usb_eth\":%u,\"tx_power\":%u,\"console_lan\":%u}",
+            g_cfg.usb_eth, g_cfg.tx_power, g_cfg.console_lan);
 }

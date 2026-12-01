@@ -9,6 +9,7 @@ import io
 import json
 import os
 import queue
+import socket
 import sys
 import threading
 import time
@@ -43,7 +44,27 @@ SETTINGS = [
     ("dns", "DNS given to the car", "Reboot to apply"),
     ("test_ap", "Bench test AP (0/1)", "Classic ESP32 only. Reboot to apply"),
     ("test_ap_ssid", "Bench test AP name", "Reboot to apply"),
+    ("usb_eth", "USB Ethernet (0/1)", "ESP32-S3: be the AX88772 on USB (USB console goes away). Reboot"),
+    ("tx_power", "Wi-Fi TX power (1/4 dBm)", "8..84, 0 = default. S3 Super Mini: 60 (15 dBm)"),
+    ("console_lan", "Console on upstream Wi-Fi (0/1)", "0 = only the car side may connect (safer)"),
 ]
+
+TCP_PORT = 2323
+# Always in the port list: an S3 in USB-Ethernet mode answers here from the PC it is plugged into.
+NET_ENTRY = "Iris over USB Ethernet - 10.42.0.1"
+
+
+def net_target(name: str):
+    """'10.42.0.1', 'host:port' or the list entry -> (host, port); None for a serial port."""
+    if name == NET_ENTRY:
+        return ("10.42.0.1", TCP_PORT)
+    n = name.strip()
+    if not n or n.upper().startswith("COM") or n.startswith("/dev/"):
+        return None
+    host, _, port = n.partition(":")
+    if not host or not all(c.isalnum() or c in ".-" for c in host):
+        return None
+    return (host, int(port) if port.isdigit() else TCP_PORT)
 
 
 def quote(s: str) -> str:
@@ -85,16 +106,26 @@ def icon_path() -> str:
 # --------------------------------------------------------------------- device
 
 class Device:
-    """Serial link to the dongle. A reader thread feeds lines into a queue."""
+    """Link to the dongle: a serial port, or TCP 2323 for an S3 in USB-Ethernet
+    mode (same @json line protocol). A reader thread feeds lines into a queue."""
 
     def __init__(self, events: "queue.Queue"):
         self.events = events
         self.ser = None
+        self.sock = None
         self._stop = threading.Event()
 
     @property
     def is_open(self):
-        return self.ser is not None and self.ser.is_open
+        return self.sock is not None or (self.ser is not None and self.ser.is_open)
+
+    def open_tcp(self, host, port):
+        s = socket.create_connection((host, port), timeout=4)
+        s.settimeout(0.2)
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = s
+        self._stop.clear()
+        threading.Thread(target=self._reader, daemon=True).start()
 
     def open(self, port):
         s = serial.Serial()
@@ -108,6 +139,12 @@ class Device:
 
     def close(self):
         self._stop.set()
+        if self.sock:
+            try:
+                self.sock.close()
+            except Exception:
+                pass
+        self.sock = None
         if self.ser:
             try:
                 self.ser.close()
@@ -119,7 +156,11 @@ class Device:
         if not self.is_open:
             return False
         try:
-            self.ser.write((line + "\n").encode("ascii", "strict"))
+            data = (line + "\n").encode("ascii", "strict")
+            if self.sock:
+                self.sock.sendall(data)
+            else:
+                self.ser.write(data)
             return True
         except Exception as e:
             self.events.put(("error", str(e)))
@@ -127,13 +168,21 @@ class Device:
 
     def _reader(self):
         buf = b""
-        ser = self.ser
+        ser, sock = self.ser, self.sock
         while not self._stop.is_set():
             try:
-                data = ser.read(512)
+                if sock:
+                    try:
+                        data = sock.recv(512)
+                    except socket.timeout:
+                        continue
+                    if not data:
+                        raise ConnectionError("closed by the dongle")
+                else:
+                    data = ser.read(512)
             except Exception as e:
                 if not self._stop.is_set():
-                    self.events.put(("error", "serial: %s" % e))
+                    self.events.put(("error", "%s: %s" % ("tcp" if sock else "serial", e)))
                 break
             if not data:
                 continue
@@ -227,7 +276,7 @@ class App(tk.Tk):
         top.pack(fill="x")
         ttk.Label(top, text="Port").pack(side="left")
         self.port_var = tk.StringVar()
-        self.port_cb = ttk.Combobox(top, textvariable=self.port_var, width=38, state="readonly")
+        self.port_cb = ttk.Combobox(top, textvariable=self.port_var, width=38)   # editable: an IP works too
         self.port_cb.pack(side="left", padx=6)
         ttk.Button(top, text="↻", width=3, command=self.refresh_ports).pack(side="left")
         self.conn_btn = ttk.Button(top, text="Connect", command=self.toggle_connect)
@@ -373,9 +422,9 @@ class App(tk.Tk):
     def refresh_ports(self):
         ports = sorted(serial.tools.list_ports.comports(), key=lambda p: p.device)
         self.port_map = {"%s — %s" % (p.device, p.description): p.device for p in ports}
-        names = list(self.port_map)
+        names = list(self.port_map) + [NET_ENTRY]
         self.port_cb["values"] = names
-        if names and self.port_var.get() not in names:
+        if self.port_var.get() not in names and not net_target(self.port_var.get()):
             # prefer USB serial bridges / Espressif native USB
             pick = next((n for n in names if any(k in n for k in ("CP210", "CH34", "USB", "303A", "Espressif"))),
                         names[0])
@@ -388,13 +437,21 @@ class App(tk.Tk):
             self.connect()
 
     def connect(self):
-        port = self.port_map.get(self.port_var.get())
-        if not port:
-            return messagebox.showwarning(APP, "Pick a serial port.")
+        name = self.port_var.get()
+        port = self.port_map.get(name)
+        tcp = None if port else net_target(name)
+        if not port and not tcp:
+            return messagebox.showwarning(APP, "Pick a serial port, or type the dongle's IP address.")
         try:
-            self.dev.open(port)
+            if tcp:
+                port = "%s:%d" % tcp
+                self.dev.open_tcp(*tcp)
+            else:
+                self.dev.open(port)
         except Exception as e:
-            return messagebox.showerror(APP, "Can't open %s:\n%s" % (port, e))
+            hint = ("\n\nOver the network the dongle only answers from the car side "
+                    "(the PC it is plugged into, 10.42.0.1) unless console_lan is 1.") if tcp else ""
+            return messagebox.showerror(APP, "Can't open %s:\n%s%s" % (port, e, hint))
         self.conn_btn.config(text="Disconnect")
         self.log_line("--- connected to %s" % port)
         for c in ("version", "get", "list", "status"):
@@ -626,6 +683,11 @@ class App(tk.Tk):
             return messagebox.showerror(APP, "No flash_args in that folder.")
         port = self.port_map.get(self.port_var.get())
         if not port:
+            if net_target(self.port_var.get()):
+                return messagebox.showinfo(
+                    APP, "To flash an S3 in USB-Ethernet mode: connect over the network, type "
+                         "'flashmode' in the Log tab, then pick the new COM port (Espressif ROM) "
+                         "here and flash.")
             return messagebox.showwarning(APP, "Pick a serial port.")
         try:
             args = self._esptool_args(fw, fa, port)
@@ -707,9 +769,11 @@ class App(tk.Tk):
 
 def main():
     app = App()
-    if "--port" in sys.argv[1:-1]:   # iris_tool.py --port COM3 : connect on launch
+    if "--port" in sys.argv[1:-1]:   # --port COM3 | --port 10.42.0.1 : connect on launch
         want = sys.argv[sys.argv.index("--port") + 1].upper()
         name = next((n for n, dev in app.port_map.items() if dev.upper() == want), None)
+        if not name and net_target(want):
+            name = want
         if name:
             app.port_var.set(name)
             app.after(200, app.connect)

@@ -436,6 +436,19 @@ static void net_tx_task(void *arg)
     }
 }
 
+/* The console can add networks, factory-reset and force flashmode, so by
+ * default only the car side may use it: the head unit (or a laptop on the
+ * USB link) is trusted anyway, the upstream Wi-Fi (a shared hotspot, a home
+ * LAN) is not. `set console_lan 1` opens it to the upstream side as well. */
+static bool peer_allowed(const struct sockaddr_in *peer)
+{
+    if (g_cfg.console_lan) return true;
+    uint32_t ip = peer->sin_addr.s_addr;
+    if (ip == htonl(INADDR_LOOPBACK)) return true;
+    uint32_t car = inet_addr(g_cfg.car_ip), mask = inet_addr(g_cfg.car_mask);
+    return (ip & mask) == (car & mask);
+}
+
 static void net_rx_task(void *arg)
 {
     int ls = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -450,8 +463,14 @@ static void net_rx_task(void *arg)
     ESP_LOGI("console", "tcp console on port %d", CONSOLE_TCP_PORT);
     static linebuf_t lb;
     for (;;) {
-        int c = accept(ls, NULL, NULL);
+        struct sockaddr_in peer;
+        socklen_t plen = sizeof(peer);
+        int c = accept(ls, (struct sockaddr *)&peer, &plen);
         if (c < 0) continue;
+        if (!peer_allowed(&peer)) {
+            close(c);
+            continue;
+        }
         setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
         setsockopt(c, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
         int idle = 10, intvl = 5, cnt = 3;
