@@ -33,3 +33,4 @@ esp-web-install-button button.go,.btn{font:600 16px system-ui,sans-serif;padding
 .toc{columns:2;font-size:15px;padding-left:18px}
 @media(max-width:560px){.toc{columns:1}.bar nav{gap:10px;font-size:14px}h1{font-size:24px}}
 @media print{header nav,.noprint{display:none}body{background:#fff}.card{border-color:#ccc}}
+.hero{margin:26px 0 0}.hero img{max-width:100%;height:auto}
