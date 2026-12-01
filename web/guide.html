@@ -58,7 +58,7 @@ so treat the in-car steps as a preview.</div>
 <div class="card step"><div class="num">4</div><div>
   <h3>Add your networks</h3><p>Under <b>Add a network</b>, tap <b>Scan</b>, tap a network, type its password, <b>Save network</b>. Add:</p>
   <ul><li>your <b>phone's hotspot</b> (turn the hotspot on first so it shows up in the scan), and</li>
-  <li>your <b>home Wi-Fi</b>. Tick <b>Trusted</b> if you want to reach the head unit from home (see <a href="#remote">below</a>).</li></ul>
+  <li>your <b>home Wi-Fi</b> (the 2.4 GHz network: Iris can't use 5 GHz). Tick <b>Trusted</b> if you want to reach the head unit from home (see <a href="#remote">below</a>).</li></ul>
   <p>Put them in the order you want with ↑ ↓: Iris uses the highest one it can see.</p></div></div>
 <div class="card step"><div class="num">5</div><div>
   <h3>Change the login</h3><p>Under <b>Login</b>, type the current password (<b>Iris</b>) and a new one. Everybody knows the default.</p></div></div>
@@ -138,6 +138,7 @@ connections on port 23 (telnet) to the head unit. From a computer at home:</p>
   <tr><td>The sign-in page doesn't pop up</td><td>Open a browser and go to <code>http://192.168.4.1</code> (type the <code>http://</code>). Turn off mobile data for a moment if the phone keeps leaving the network.</td></tr>
   <tr><td>"Too many tries, wait…"</td><td>Five wrong passwords lock the login for 30 seconds (longer each time). Wait it out.</td></tr>
   <tr><td>Forgot the password</td><td>Hold BOOT for 10 seconds (factory reset), then set it up again.</td></tr>
+  <tr><td>A saved network is never used</td><td>Iris is <b>2.4 GHz only</b>. Many home routers have a separate 5 GHz name (often ending in 5G or a number): add the 2.4 GHz one. Phone hotspots: set the band to 2.4 GHz or "compatibility" mode.</td></tr>
   <tr><td>Status shows "looking for a saved network"</td><td>Is the hotspot on? Is the password right? Delete the network and add it again. Very weak networks are ignored.</td></tr>
   <tr><td>"connected, no internet"</td><td>The hotspot has no data (phone signal, data plan). Iris switches to another saved network if one is in range.</td></tr>
   <tr><td>Head unit shows "not connected"</td><td>Check the head unit has the module from <a href="#what">What you need</a> and that Iris is in the right USB port.</td></tr>
