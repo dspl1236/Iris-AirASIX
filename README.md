@@ -11,6 +11,12 @@
   <img alt="status" src="https://img.shields.io/badge/USB%20emulation-working%20on%20Windows-14b8a6">
 </p>
 
+<p align="center">
+  <a href="https://pages.hausofdub.com/dspl1236/Iris-AirASIX/"><b>Install the firmware from your browser</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://pages.hausofdub.com/dspl1236/Iris-AirASIX/guide.html"><b>User guide</b></a>
+</p>
+
 ---
 
 An ESP32-S3 dongle that pretends to be an ASIX AX88772 USB Ethernet adapter (0b95:7720) for
@@ -101,7 +107,7 @@ networks and login on every update. `web/firmware/` and `web/manifest.json` are 
 committed: the hosted copy is published straight from `web/`, so rerun `tool/build_web.sh` and commit
 when releasing.
 
-Hosted at **https://pages.hausofdub.com/dspl1236/Iris-AirASIX/** (the `haus-pages` registry
+Hosted at **[pages.hausofdub.com/dspl1236/Iris-AirASIX](https://pages.hausofdub.com/dspl1236/Iris-AirASIX/)** ([guide](https://pages.hausofdub.com/dspl1236/Iris-AirASIX/guide.html); the `haus-pages` registry
 publishes `web/` hourly at :20, on a push to haus-pages, or on a manual run of its Deploy Pages workflow).
 The installer picks the build by chip: ESP32-S3 = the dongle, classic ESP32 = the `IRIS-TEST` bench build.
 
