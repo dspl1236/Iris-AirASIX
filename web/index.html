@@ -29,7 +29,7 @@ Phones, Firefox and Safari can't talk to USB serial ports. <span id="browserok">
     <li><b>Already running Iris:</b> you need the button. Its USB port is a network adapter now, not a
       serial port. With the desktop tool connected over the network you can send <code>flashmode</code> instead.</li>
   </ul>
-  <p class="mute">On Windows the board shows up as "USB JTAG/serial debug unit" (ESP32-S3) or as a CP210x / CH340 port (classic ESP32 boards).</p>
+  <p class="mute">On Windows the board shows up as "USB JTAG/serial debug unit".</p>
 </div></div>
 
 <div class="card step"><div class="num">2</div><div>
@@ -62,13 +62,9 @@ Phones, Firefox and Safari can't talk to USB serial ports. <span id="browserok">
   <p><a href="guide.html#setup">Full setup steps in the user guide →</a></p>
 </div></div>
 
-<h2>Which boards</h2>
-<table>
-  <tr><th>Board</th><th>What you get</th></tr>
-  <tr><td>ESP32-S3 with its native USB port (e.g. S3 Super Mini, XIAO ESP32S3)</td><td>The dongle: a USB network adapter for the head unit, with Wi-Fi to the internet</td></tr>
-  <tr><td>Classic ESP32 dev board</td><td>Bench test only (no USB device port): it makes a test Wi-Fi network called <code>IRIS-TEST</code> in place of the car</td></tr>
-</table>
-<p class="mute">The installer detects the chip and picks the right firmware.</p>
+<h2>Which board</h2>
+<p>An <b>ESP32-S3</b> with its native USB port, e.g. an S3 Super Mini or XIAO ESP32S3. It becomes the dongle:
+  a USB network adapter for the head unit, with Wi-Fi to the internet.</p>
 
 <h2>If it doesn't work</h2>
 <table>
